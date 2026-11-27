@@ -1,5 +1,12 @@
 # Antigravity(agy) 한도 / Antigravity quota
 
+## Antigravity IDE 작업 현황
+
+- `agent_source`가 `hooks`이면 `hooks.hosts`에 등록된 Mac의 Antigravity IDE 작업도 함께 읽습니다. 원격 설치나 IDE 재시작은 필요 없습니다.
+- 실행 중인 IDE의 `~/.gemini/antigravity/conversation_summaries.db`를 읽기 전용으로 조회합니다. 대화 본문·인증 정보는 조회하지 않습니다.
+- 최근 24시간 내 갱신된 세션만 표시합니다. `RUNNING`은 작업 중, 작업 기록이 있는 `IDLE`은 완료로 표시하며, 하위 세션은 완료 알림에서 제외합니다. 권한 대기는 별도로 판별하지 않습니다.
+- IDE가 종료되었거나 DB 형식을 읽을 수 없으면 IDE 항목을 건너뛰고 기존 Claude·Codex 훅은 계속 표시합니다. IDE 내부 DB 형식이 바뀌면 수집기 수정이 필요할 수 있습니다.
+
 ## 한국어
 
 agentdeck 은 agy 를 쓰는 컴퓨터에 SSH 로 접속해 공식 CLI 의 읽기 전용 명령으로 한도를 가져와요.

@@ -1,6 +1,6 @@
 """훅 방식 에이전트 현황: hooks/agent_hook.py 가 남긴 상태 파일을 모아 프로젝트별로 묶는다.
 
-Herdr 없이도 VS Code·Cursor·iTerm·Ghostty·터미널 등 어디서 도는 Claude Code / Codex 세션을 볼 수 있다.
+Herdr 없이도 Claude Code / Codex 훅과 macOS Antigravity IDE의 세션을 볼 수 있다.
   - 이 맥: ~/.cache/d200/agents/*.json
   - 원격 맥(config hooks.hosts): SSH 로 같은 폴더를 읽는다
   - 완료·오류는 하루 동안 유지하고, 나머지는 프로세스가 끝나면 정리한다
@@ -22,7 +22,7 @@ STALE_SEC = 24 * 3600
 
 # 원격(또는 로컬)에서 실행: 짧은 작업도 폴링 전에 완료 알림이 사라지지 않게 유지
 SCAN = r'''
-import glob, json, os, time
+import glob, json, os, time, sys
 if os.name == "nt":
     import psutil
 out = []
@@ -48,6 +48,50 @@ for p in glob.glob(os.path.expanduser("%s/*.json")):
         out.append(d)
     except Exception:
         pass
+# Antigravity IDE has no Claude/Codex hook: read only its conversation metadata.
+if sys.platform == "darwin":
+    import sqlite3, subprocess, socket
+    from pathlib import Path
+    from datetime import datetime
+    from urllib.parse import urlparse, unquote
+    from contextlib import closing
+    db_path = Path.home() / ".gemini/antigravity/conversation_summaries.db"
+    if db_path.is_file():
+        try:
+            processes = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True,
+                                       text=True, timeout=2, check=True).stdout.splitlines()
+            pid = next((int(parts[0]) for line in processes
+                        if len(parts := line.strip().split(None, 1)) == 2
+                        and parts[1].endswith("/Antigravity.app/Contents/MacOS/Antigravity")), None)
+            if pid:
+                with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                    rows = db.execute("SELECT conversation_id, workspace_uris, status, last_modified_time, "
+                                      "parent_conversation_id FROM conversation_summaries "
+                                      "WHERE killed = 0 AND step_count > 0").fetchall()
+                for session, uris, status, modified, parent in rows:
+                    try:
+                        updated = datetime.fromisoformat(modified).timestamp()
+                        if time.time() - updated > 24 * 3600:
+                            continue
+                        status = {"CASCADE_RUN_STATUS_RUNNING": "working",
+                                  "CASCADE_RUN_STATUS_IDLE": "done"}.get(status)
+                        folders = json.loads(uris)
+                        if (not status or not isinstance(folders, list) or not folders
+                                or not isinstance(folders[0], str)):
+                            continue
+                        uri = urlparse(folders[0])
+                        if uri.scheme != "file":
+                            continue
+                        cwd = unquote(uri.path).rstrip("/")
+                        out.append(dict(id="antigravity-" + session, agent="antigravity", session=session,
+                                        cwd=cwd, project=os.path.basename(cwd) or cwd,
+                                        host=socket.gethostname().split(".")[0], pid=pid,
+                                        status=status, top=not parent, updated=updated, started=updated,
+                                        bundle="com.google.antigravity"))
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
+            pass
 print(json.dumps(out))
 ''' % (AGENTS_DIR, STALE_SEC)
 

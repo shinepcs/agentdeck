@@ -142,9 +142,11 @@ def agy_quota() -> list[Bucket] | None:
     login_needed = False
     try:
         if HOST == "local":
+            # 사용량 조회가 15분마다 별도 업데이트 창을 띄우지 않게 한다.
             options = dict(stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            encoding="utf-8", timeout=15,
-                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                           env=dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true"))
             version = subprocess.run([local_cli(), "--version"], check=True, **options)
             match = re.search(r"(?<![\d.])v?(\d+)\.(\d+)\.(\d+)(?![-\w.])", version.stdout)
             if not match or tuple(map(int, match.groups())) < (1, 1, 11):

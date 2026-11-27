@@ -93,6 +93,18 @@ class ParseTests(unittest.TestCase):
 class TransportTests(unittest.TestCase):
     @patch.object(agy, "HOST", "local")
     @patch.object(agy.subprocess, "run")
+    def test_background_queries_disable_updates_without_changing_parent_environment(self, run):
+        run.side_effect = [subprocess.CompletedProcess([], 0, "1.5.9\n"),
+                           subprocess.CompletedProcess([], 0, json.dumps(FIXTURE))]
+        with patch.dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="parent-value", AGY_TEST_ENV="keep"):
+            self.assertEqual(len(agy.agy_quota()), 3)
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"], "true")
+                self.assertEqual(call.kwargs["env"]["AGY_TEST_ENV"], "keep")
+            self.assertEqual(os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"], "parent-value")
+
+    @patch.object(agy, "HOST", "local")
+    @patch.object(agy.subprocess, "run")
     def test_local_reads_installed_cli_without_ssh(self, run):
         run.side_effect = [subprocess.CompletedProcess([], 0, "1.5.5\n"),
                            subprocess.CompletedProcess([], 0, json.dumps(FIXTURE))]

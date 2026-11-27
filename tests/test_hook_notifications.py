@@ -37,6 +37,7 @@ class NotificationTests(unittest.TestCase):
             path = Path(temp) / 'working.json'
             path.write_text(json.dumps({'status': 'working', 'updated': time.time()}), encoding='utf-8')
             with patch('glob.glob', return_value=[str(path)]), patch('os.name', 'posix'), \
+                 patch('sys.platform', 'test'), \
                  patch('os.kill') as kill, contextlib.redirect_stdout(io.StringIO()):
                 exec(hook_agents.SCAN, {})
             kill.assert_not_called()
@@ -75,7 +76,8 @@ class NotificationTests(unittest.TestCase):
                 path.write_text(json.dumps({'pid': 0, 'status': status, 'updated': updated}), encoding='utf-8')
                 files.append(str(path))
             output = io.StringIO()
-            with patch('glob.glob', return_value=files), contextlib.redirect_stdout(output):
+            with patch('glob.glob', return_value=files), patch('sys.platform', 'test'), \
+                 contextlib.redirect_stdout(output):
                 exec(hook_agents.SCAN, {})
             self.assertEqual([r['status'] for r in json.loads(output.getvalue())], ['done', 'error'])
             self.assertEqual([Path(p).exists() for p in files], [True, True, False, False])
