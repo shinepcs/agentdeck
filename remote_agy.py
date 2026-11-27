@@ -1,8 +1,14 @@
 """agy(Antigravity CLI)의 읽기 전용 한도를 로컬 또는 SSH로 가져온다.
 
-원격에는 아무것도 설치하지 않는다: 아래 REMOTE 스크립트를 ssh stdin 으로 넘겨 공식 읽기 전용 명령
-`agy -p /usage --output-format json` 을 실행한다. 토큰 파일이나 비공개 API 는 쓰지 않는다.
-요구 사항은 docs/ANTIGRAVITY.md 참고.
+두 가지 방법 (docs/ANTIGRAVITY.md):
+1. 수집기(권장): agy 컴퓨터의 로그인 세션(launchd)에서 5분마다 공식 읽기 전용 명령
+   `agy -p /usage --output-format json` 을 실행해 ~/.cache/agentdeck/agy_usage.json 에 저장하고,
+   덱은 SSH 로 그 파일만 읽는다. 그 컴퓨터의 평소 agy 로그인(키체인)을 같이 쓰므로 따로 로그인할 일이 없다.
+   설치: `python remote_agy.py --install` / 제거: `--uninstall`
+2. 수집기가 없거나 결과가 오래되면: REMOTE 스크립트를 ssh stdin 으로 넘겨 직접 실행한다.
+   agy 는 SSH 로 실행되면 키체인 대신 별도 파일에 로그인을 두는데, 같은 컴퓨터에서 오래 떠 있는 agy 가
+   매시간 토큰을 갱신할 때 이 로그인이 풀리는 일이 잦다 (그래서 1 을 권장).
+토큰 파일이나 비공개 API 는 쓰지 않는다.
 """
 
 from __future__ import annotations
@@ -25,6 +31,11 @@ HOST = AGY_HOST  # SSH 대상 또는 "local" (config.json agy.host), 없으면 �
 AGY_PATH = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"'
 LOGIN_EXIT = 3  # REMOTE 가 "로그인 필요"를 알리는 종료 코드
 login_needed = False  # 마지막 조회가 로그인 문제로 실패했는지 (agy 는 SSH 접속용 로그인을 따로 보관한다)
+via_collector = False  # 마지막 값이 수집기 파일에서 왔는지 (로그인 안내가 달라진다)
+CACHE = "~/.cache/agentdeck/agy_usage.json"  # 원격 수집기가 쓰는 파일
+COLLECTOR = "~/.cache/agentdeck/agy_usage.py"
+LABEL = "io.github.jakeparkcolde.agentdeck.agy-usage"
+FRESH_SEC = 15 * 60  # 수집기는 5분마다 쓴다. 15분 넘게 안 바뀌면 멈춘 것으로 보고 직접 조회
 
 
 def local_cli() -> str:
@@ -135,11 +146,44 @@ def parse_quota(payload: object) -> list[Bucket] | None:
     return out or None
 
 
+def read_cache(text: str, now: float) -> tuple[str, list[Bucket] | None]:
+    """수집기 파일 해석 → ("ok"|"login"|"error"|"stale", 한도). 형식이 이상하면 "stale" (직접 조회로 넘어감)."""
+    try:
+        d = json.loads(text)
+        checked, code = float(d["checked"]), int(d["code"])
+    except (ValueError, TypeError, KeyError):
+        return "stale", None
+    if not 0 <= now - checked <= FRESH_SEC:
+        return "stale", None
+    if code == LOGIN_EXIT:
+        return "login", None
+    if code != 0:
+        return "error", None
+    return "ok", parse_quota(d.get("payload"))
+
+
+def _from_collector() -> tuple[str, list[Bucket] | None]:
+    try:
+        r = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", HOST, f"cat {CACHE}"],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return "stale", None
+    if r.returncode != 0:
+        return "stale", None
+    import time
+    return read_cache(r.stdout, time.time())
+
+
 def agy_quota() -> list[Bucket] | None:
-    global login_needed
+    global login_needed, via_collector
+    login_needed = via_collector = False
     if not HOST:
         return None
-    login_needed = False
+    if HOST != "local":
+        state, buckets = _from_collector()
+        if state != "stale":
+            via_collector, login_needed = True, state == "login"
+            return buckets
     try:
         if HOST == "local":
             # 사용량 조회가 15분마다 별도 업데이트 창을 띄우지 않게 한다.
@@ -179,6 +223,106 @@ def agy_quota() -> list[Bucket] | None:
         return None
 
 
+def collector_script() -> str:
+    """agy 컴퓨터에 둘 수집기: REMOTE 를 실행해 결과를 CACHE 에 한 번에(원자적으로) 쓴다."""
+    return f"""# agentdeck agy 한도 수집기 (remote_agy.py --install 이 설치). 지우려면 --uninstall
+import json, os, subprocess, sys, time
+REMOTE = {REMOTE!r}
+out = {{"checked": time.time(), "code": 1, "payload": None}}
+try:
+    r = subprocess.run([sys.executable, "-c", REMOTE], capture_output=True, text=True, timeout=150)
+    out["code"] = r.returncode
+    if r.returncode == 0:
+        out["payload"] = json.loads(r.stdout)
+except (OSError, subprocess.SubprocessError, ValueError):
+    out["code"] = 1
+path = os.path.expanduser({CACHE!r})
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path + ".tmp", "w") as f:
+    json.dump(out, f)
+os.replace(path + ".tmp", path)
+"""
+
+
+INSTALL = r'''
+import os, subprocess, sys, time
+script, label = sys.stdin.read(), sys.argv[1]
+home = os.path.expanduser("~")
+cdir = os.path.join(home, ".cache", "agentdeck")
+os.makedirs(cdir, exist_ok=True)
+py = os.path.join(cdir, "agy_usage.py")
+plist = os.path.join(home, "Library", "LaunchAgents", label + ".plist")
+uid = str(os.getuid())
+def bootout():
+    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+    for _ in range(30):  # bootout 은 바로 끝나지 않는다
+        if subprocess.run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True).returncode:
+            break
+        time.sleep(1)
+if script == "--uninstall":
+    bootout()
+    for f in (plist, py, os.path.join(cdir, "agy_usage.json")):
+        if os.path.exists(f):
+            os.remove(f)
+    print("removed")
+    sys.exit(0)
+with open(py, "w") as f:
+    f.write(script)
+path = f"{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+with open(plist, "w") as f:
+    f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>/usr/bin/env</string><string>python3</string><string>{py}</string></array>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
+<key>StartInterval</key><integer>300</integer>
+<key>RunAtLoad</key><true/>
+<key>ProcessType</key><string>Background</string>
+</dict></plist>
+""")
+bootout()
+r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", plist], capture_output=True, text=True)
+if r.returncode:
+    print(r.stderr.strip(), file=sys.stderr)
+    sys.exit(2)
+print("installed")
+'''
+
+
+def manage_collector(install: bool) -> bool:
+    """agy 컴퓨터에 수집기를 설치/제거한다 (그 컴퓨터 사용자의 로그인 세션에 launchd 작업 하나)."""
+    if not HOST:
+        print(t("config.json 에 agy.host 가 없어요.", "Set agy.host in config.json first."))
+        return False
+    if HOST == "local":
+        print(t("로컬 조회에는 원격 수집기가 필요 없어요.", "Local quota reads do not need the remote collector."))
+        return False
+    payload = collector_script() if install else "--uninstall"
+    cmd = "python3 -c " + shlex.quote(INSTALL) + " " + shlex.quote(LABEL)
+    r = subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", HOST, cmd], input=payload, capture_output=True,
+                       text=True, timeout=60)
+    if r.returncode:
+        print(t(f"실패: {r.stderr.strip()} (그 컴퓨터에 로그인한 화면 세션이 있어야 해요)",
+                f"Failed: {r.stderr.strip()} (that computer needs a logged-in desktop session)"))
+        return False
+    if not install:
+        print(t("수집기를 지웠어요.", "Collector removed."))
+        return True
+    import time
+    for _ in range(40):  # 첫 실행 결과 기다리기
+        time.sleep(3)
+        state, buckets = _from_collector()
+        if state != "stale":
+            msg = {"ok": t(f"설치했어요. 한도 {len(buckets or [])}개를 읽었어요.", f"Installed. Read {len(buckets or [])} limits."),
+                   "login": t("설치했어요. 그 컴퓨터에서 agy 에 로그인해 주세요.", "Installed. Please sign in to agy on that computer."),
+                   "error": t("설치했지만 agy 를 실행하지 못했어요 (버전·경로 확인).", "Installed, but agy failed to run (check version/path).")}
+            print(msg[state])
+            return state == "ok"
+    print(t("설치했지만 아직 결과가 없어요. 잠시 뒤 덱에서 확인하세요.", "Installed; no result yet. Check the deck shortly."))
+    return True
+
+
 def login_command() -> str:
     """터미널에 넣을 명령: 안내 한 줄을 찍고 원격 agy 를 대화형으로 연다."""
     hint = t("agy 가 로그인 주소를 보여주면 브라우저로 로그인하고, 끝나면 agy 를 종료하세요. 덱은 곧 다시 읽어요.",
@@ -208,5 +352,9 @@ def open_login() -> bool:
 
 
 if __name__ == "__main__":
+    import sys
+    if "--install" in sys.argv[1:] or "--uninstall" in sys.argv[1:]:
+        sys.exit(0 if manage_collector("--install" in sys.argv[1:]) else 1)
     for b in agy_quota() or []:
         print(b)
+    print(t("출처: 수집기 파일", "source: collector") if via_collector else t("출처: 직접 조회", "source: direct"))

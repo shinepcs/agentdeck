@@ -31,7 +31,9 @@ You don't have to turn everything on. **LLM quotas and the pomodoro work right a
 
 | Item | Notes |
 |---|---|
-| **Ulanzi Stream Controller D200** | 13 keys plus one wide screen tile. Pick **the cheapest or any seller you like** from the [AliExpress search results](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html); there's also the [Ulanzi store](https://www.ulanzi.com/products/stream-deck-d200). ⚠️ The similarly named **D200X** (with knobs) and **D200H** are different models and have not been tested. Make sure the listing says just **D200**. |
+| **Ulanzi Stream Controller D200** | 13 keys plus one wide screen tile. Pick **the cheapest or any seller you like** from the [AliExpress search results](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html); there's also the [Ulanzi store](https://www.ulanzi.com/products/stream-deck-d200). ⚠️ The similarly named **D200X** (with knobs) is a different model and has not been tested. The **D200H** works if you add `"device": {"model": "d200h"}` to `config.json`. |
+| **Elgato Stream Deck MK.2 / XL** | Experimental, hardware feedback welcome. Run `pip install -r requirements-elgato.txt` to enable auto-detection. The wide tile on the right spans keys 13 and 14. |
+| **Mirabox StreamDock (293 · 293V3 · 293S · 293SV3) / Ajazz AKP153** | Experimental, hardware feedback welcome. Auto-detection uses the standard dependencies. Check rotation and key order with `scripts/probe_mirabox.py`. |
 | **A Mac** | Tested on Apple Silicon. |
 | **USB cable** | Plug the included USB-C cable straight into your Mac. |
 
@@ -86,6 +88,43 @@ It now starts at login and restarts within 15 seconds if it stops. Unplugging an
 |---|---|
 | Restart after editing the config | `launchctl kickstart -k gui/$(id -u)/com.agentdeck.dashboard` |
 | Watch the log | `tail -f dashboard.log` |
+
+### 2-5. Using it on Windows
+
+agentdeck also runs on Windows 10/11 (verified with a D200H). You can share one device between a Mac and a Windows PC **just by moving the cable**: each computer runs its own agentdeck and reconnects when the device is plugged in.
+
+In PowerShell:
+
+```powershell
+git clone https://github.com/jakeparkcolde/agentdeck.git
+cd agentdeck
+py -3 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+copy config.example.json config.json
+.venv\Scripts\python dashboard.py
+```
+
+| To do this | Run |
+|---|---|
+| Install agent hooks + the Claude quota statusline | `.venv\Scripts\python scripts\install-hooks.py --codex --statusline` |
+| Start automatically at logon (Task Scheduler) | `.\scripts\install-task.ps1 -Start` |
+| Remove autostart | `.\scripts\install-task.ps1 -Uninstall` |
+| Watch the log | `Get-Content $HOME\.cache\d200\dashboard.log -Wait` |
+
+- **Hooks:** on Windows they are registered without a shell (`command` + `args`). Without Git Bash, Claude Code runs hooks through PowerShell, where a one-line quoted command can break.
+- **Claude quota:** bash may be missing, so the Python version `hooks/statusline_tee.py` is used instead of `statusline-tee.sh`. An existing statusline is left unchanged.
+- **Autostart:** registered as a logon task, not a service (services run in a session that cannot open USB devices). It runs without a window and restarts a minute after a crash.
+
+What differs on Windows:
+
+| Feature | Windows |
+|---|---|
+| Fonts | Malgun Gothic · Segoe UI · Segoe UI Emoji |
+| Screen language (`"ui_lang": "auto"`) | Windows display language |
+| Pressing an agent tile | VS Code · Cursor open that project window; anything else (Windows Terminal, …) brings the session's app window to the front |
+| Machines page | This PC's CPU · memory · disk (remote Macs over SSH as before) |
+| Pomodoro alert | Notification Center toast + sound |
+| Still macOS only | Sound effects, Herdr, presentation mode (slide keys · recording), Mole cleanup, opening the heatmap tab |
 
 ## 3. Screen basics
 
@@ -208,16 +247,16 @@ If you manage agents with [Herdr](https://herdr.dev), this mode gives you more:
 
 **Press the wide tile on page 3** to open it. Git worktrees grouped by state:
 
-| State | Meaning | Hold twice to |
+| State | Meaning | Press twice to |
 |---|---|---|
 | Stale | Uncommitted changes and nobody working on it | Ask the lead agent to tidy up |
 | Mergeable | Fully merged into main, no changes | Remove the worktree (branch is kept) |
 | Old | Unmerged commits, untouched for 3+ days | Ask to tidy up |
 | Working | An agent is working in that folder | Ask to tidy up |
 
-- **Tap** to open the worktree.
-- **Hold once to arm (red), then hold again within 10 seconds to run.** This prevents accidental deletes.
-- To enable, set `studio.host` (where the worktrees live) and `studio.worktree_globs` (where to look). Cleanup requests go to `studio.lead_pane`, which currently needs Herdr.
+- **Press once to arm (red), then press again within 10 seconds to run.** This prevents accidental deletes.
+- **Hold** to open the worktree in Herdr.
+- To enable, set `studio.host` (where the worktrees live) and `studio.worktree_globs` (where to look). Cleanup requests go to a live session, in order: an agent running in that repo's folder → `studio.cleanup_lead` (by name, default `worktree-lead-claude`) → `studio.lead_pane`. If every session is closed, a new Claude Code session is started in that repo to handle it. This currently needs Herdr.
 
 ### 4.4 Machines and device detail (page 4)
 
@@ -281,7 +320,7 @@ Korean stocks coloured by daily change: **red is up, blue is down** (the Korean 
 
 <img src="images/page7-games.en.gif" width="560">
 
-The top ten keys become the game board. The menu shows seven games; press one to start. The wide tile is the scoreboard, and best scores are saved.
+The top ten keys become the game board. The menu shows eight games; press one to start. The wide tile is the scoreboard, and best scores are saved.
 
 | Game | How to play |
 |---|---|
@@ -292,6 +331,7 @@ The top ten keys become the game board. The menu shows seven games; press one to
 | 🂡 **Poker duel** | Five-card draw against the computer. **The top row is your opponent** (the first two cards are face up) and **the bottom row is you**. Before a hand, pick a bet (1, 2, 5 or 10) on the bottom row and press **DEAL**. **Tap your own cards to hold them**, then press the **wide tile** to draw. The opponent draws too, then everything is revealed. A win pays even money, with a bonus for winning with a straight or better (straight 4x · flush 6 · full house 9 · four of a kind 25 · straight flush 50 · royal flush 250). Afterwards any key deals again with the same bet and the wide tile changes the bet |
 | 🏇 **Horse race** | **The top five keys join into one race track** and five horses run from the starting gate on the left to the finish line on the right. **The bottom row shows the runners** (number, name, odds). Tap horses on the bottom row to pick them (tap again to drop one). **The number of horses sets the bet type**: 1 horse is a **Win** bet (pick the winner), 2 is a **Quinella** (both finish 1st and 2nd, any order) or an **Exacta** (1st and 2nd in the order you picked; with two horses picked, a **Quinella ⇄ Exacta** switch appears on the top-left key) and 3 is a **Trio** (all three finish in the top 3, any order). While waiting, **bet chips** (1, 2, 5, 10 coins) float over the top-row track; tap one to set your stake, then press the **wide tile** to start after a 3-2-1 countdown. During the race the bottom row shows live positions and the wide tile commentates ("#3 Bolt takes the lead!", "Final stretch, neck and neck!"). Each horse has its own form swings and finishing kick, so lead changes are common. Once the race starts the track grows to **the top two rows (10 keys)**, and as the leader nears the line **the whole device, bottom keys and wide tile included, becomes one big slow-motion close-up of the finish**, then freeze with a shutter flash for a **photo finish** before returning to the normal view. A winning bet pays **bet × odds**. Odds for every bet type and combination come from running each race card 1,200 times in advance, so a higher number means a longer shot. The odds on each horse card are its Win odds; the wide tile shows the odds for the combination you picked. Afterwards any key brings up the next race |
 | 🎰 **Slots** | Press a side key (the lever) to spin three reels for 1 coin, then stop each with the **STOP** key below it. Three alike pays 50 for 7s, 30 diamonds, 15 stars, 10 bells, 6 lemons, 5 cherries; any two alike pays 2. You start with 20 coins (shared with blackjack, poker and the horse race) and get 20 more if you run out |
+| 🎲 **AI Startup Tycoon** | Roll two dice to buy AI companies and collect **API fees** against two computer players (₩1,500 start). The **32-square** board has 24 AI companies in 8 sectors plus 8 special squares: **the four left columns** show the 8 squares around the moving piece, **the two right-end keys** are buttons (**Roll · Buy · Scale up · Pass**), and the **wide tile** shows a 32-square mini map, turns, everyone's cash and turn, and your kept cards and synergies. Passing **Start** pays +150; buy open companies, or revisit your own to **scale up** servers (stages 1–2, half price) and build a **Unicorn HQ** landmark (stage 3, full price). Special squares are **Breaking** (card), **Outage** (skip a turn), **AI Summit** (+100), **Cloud Bill** (−100) and **Hackathon** (roll again). Rival squares charge an **API fee** (half price base, ×3 · ×6 · ×9 upgraded), **doubled** for owning all 3 in a sector. Cross-sector sets grant **synergies** (fees +50%, no cloud bill, summit ×2, +30/turn), and **keepable luck cards** waive one fee, halve your next buy, **Pivot** to a shown square or buy a rival's non-HQ company at 1.5× (**M&A**). Short on cash, companies sell from cheapest at **half** cost, or you go **bust**; one player left, your bust or **24 turns** ends the game, and highest surviving **total assets** (cash + companies and upgrades) wins. Afterwards any key starts a new game |
 
 - Keys react **the moment you press**, not on release.
 - After a game, press the board to play again or the **middle button** for the menu. The middle button also quits a game in progress.
@@ -356,6 +396,9 @@ Everything lives in `config.json`. **Anything you leave out is turned off.** Res
 ```jsonc
 {
   "ui_lang": "auto",            // device & terminal language: "auto" (follows macOS), "en", "ko"
+  "device": {"driver": "auto"}, // detection order: D200/D200H, Elgato, Mirabox/Ajazz
+                                // for D200H, add "model": "d200h" to select its profile
+                                // manual selection: {"driver": "elgato"} or {"driver": "mirabox", "model": "293s"}
   "screensaver_min": 10,        // idle minutes before the screensaver (0 = off)
   "screensaver_scene": "aqua",  // screensaver scene: aqua · fire · rain · beach, or alternate
   "sound": {"enabled": false, "volume": 0.6},  // sound effects and ambience on the Mac speaker
@@ -382,7 +425,11 @@ Everything lives in `config.json`. **Anything you leave out is turned off.** Res
     "lead_pane": "t1",          // lead pane that receives cleanup requests
     "worktree_globs": ["~/worktrees/*/*"]
   },
-  "agy": {"enabled": true, "host": "studio"}
+  "agy": {"enabled": true, "host": "studio"},
+  "shortcuts": {                // Home → Shortcuts page (empty = no tile). open = URL, app or file
+    "title": "Shortcuts",
+    "items": [{"name": "Example", "sub": "short note", "open": "https://example.com"}]
+  }
 }
 ```
 
@@ -391,6 +438,7 @@ Everything lives in `config.json`. **Anything you leave out is turned off.** Res
 | Symptom | Fix |
 |---|---|
 | The screen doesn't change | Fully quit Ulanzi Studio, replug the device, restart the dashboard |
+| Plugged straight into the computer, the D200 only shows its default keys | Sometimes the device shows up only as a different USB device (`18d1:d002`). With `brew install libusb` the dashboard resets it automatically. Without it, replug or connect through a USB hub |
 | Pressing keys types text | The dashboard isn't running, so the device is in its default keyboard mode. Check `dashboard.log` |
 | No agents show up (hooks) | Only sessions **started after installing** appear. Check that files appear in `~/.cache/d200/agents` |
 | Another Mac shows "OFF" | Make sure `ssh host echo ok` works without a password |

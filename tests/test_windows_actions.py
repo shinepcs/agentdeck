@@ -1,7 +1,6 @@
 import os
 import importlib.util
 from pathlib import Path
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,11 +13,10 @@ class WindowsActionTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('agent_hook', Path(__file__).parents[1] / 'hooks/agent_hook.py')
         hook = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hook)
-        parents = [SimpleNamespace(pid=101, name=lambda: 'cmd.exe'),
-                   SimpleNamespace(pid=202, name=lambda: 'codex.exe')]
-        with patch('psutil.Process') as process, patch.object(hook, '_ps', return_value=''), \
+        processes = {101: (202, 'cmd.exe'), 202: (303, 'codex.exe'), 303: (0, 'windowsterminal.exe')}
+        with patch.object(hook, '_win_procs', return_value=processes), \
+             patch.object(hook.os, 'getppid', return_value=101), \
              patch.object(hook, '_project', return_value='test'):
-            process.return_value.parents.return_value = parents
             record = hook._base('codex', 'test-session', 'D:/test')
         self.assertEqual(record['pid'], 202)
 

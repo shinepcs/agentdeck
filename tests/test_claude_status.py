@@ -27,7 +27,7 @@ class ClaudeStatusTests(unittest.TestCase):
             hook.capture({'rate_limits': None}, path)
             self.assertNotIn('workspace', json.loads(path.read_text(encoding='utf-8')))
             with patch.object(usage, 'CLAUDE_STATUS', str(path)), patch.object(usage, '_recent_files', return_value=[]):
-                quotas = usage.claude_usage()
+                quotas = usage.claude_usage(hosts=[None])
             self.assertEqual((quotas.five_hour.used_percent, quotas.seven_day.used_percent), (31, 12))
 
     def test_original_statusline_receives_unchanged_stdin(self):

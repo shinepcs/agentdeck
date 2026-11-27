@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 import os
@@ -14,15 +15,18 @@ spec.loader.exec_module(installer)
 
 
 class HookInstallTests(unittest.TestCase):
-    def test_existing_statusline_restored_after_reinstall_and_uninstall(self):
+    def test_legacy_statusline_restored_after_reinstall_and_uninstall(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'settings.json'
             original = {'statusLine': {'type': 'command', 'command': 'existing-tool --flag "x y"', 'padding': 2}}
-            path.write_text(json.dumps(original), encoding='utf-8')
+            command = original['statusLine']
+            encoded = base64.b64encode(json.dumps(command).encode('utf-8')).decode('ascii')
+            installed = {'statusLine': {**command, 'command': f'python statusline_hook.py {encoded}'}}
+            path.write_text(json.dumps(installed), encoding='utf-8')
             with patch.object(installer, 'CLAUDE_SETTINGS', str(path)):
                 installer.claude(True)
                 once = json.loads(path.read_text(encoding='utf-8'))
-                self.assertIn('statusline_hook.py', once['statusLine']['command'])
+                self.assertEqual(once['statusLine'], installed['statusLine'])
                 installer.claude(True)
                 self.assertEqual(json.loads(path.read_text(encoding='utf-8')), once)
                 installer.claude(False)

@@ -16,10 +16,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from clock import render_clock, render_market, render_message, render_timer, render_worktree_summary
-from d200 import D200, SMALL_BACKGROUND, Button, InputEvent
+from d200 import SMALL_BACKGROUND, Button, InputEvent
+from drivers import open_deck
 from machines import MachineStat, machine_stats
-from pages import (LLM, Limit, nav, nav_device, nav_worktrees, page_device, page_grid, page_machines, page_pomodoro,
-                   page_market, page_studio, page_summary, page_worktrees)
+from pages import (LLM, Limit, color_for, nav, nav_device, nav_worktrees, page_device, page_grid, page_machines,
+                   page_pomodoro, page_market, page_studio, page_summary, page_worktrees, pct)
 import market
 from aquarium import Aquarium
 from games import Games
@@ -30,6 +31,8 @@ import parcels
 import parcels_import
 import web_credits
 import updater
+import present
+import shortcuts
 import intro
 from sfx import ambient, play
 from fireplace import Fireplace
@@ -62,6 +65,8 @@ AQUA_PAGE = PAGES  # 어항 (넘김 순서 마지막, 화면보호기로도 사�
 GAME_TICK = 0.05
 AQUA_FPS = 5
 WT_PAGE = 16  # 워크트리: 작업 현황 넓은 칸에서 들어가는 하위 페이지 (넘김 순서 밖)
+PRES_PAGE = 18  # 발표 모드: 홈 바로가기로 들어가는 하위 페이지 (넘김 순서 밖)
+SHORT_PAGE = 19  # 바로가기(포트폴리오): config.json 의 shortcuts 목록 (넘김 순서 밖)
 DEV_PAGE = 17  # 기기 상세: 머신 페이지에서 컴퓨터를 눌러 들어가는 하위 페이지
 WT_POLL_SEC = 60
 ARM_SEC = 10  # 길게 한 번 누른 뒤 확인 대기 시간
@@ -76,8 +81,17 @@ def signature(s: StudioState) -> tuple:
                             tuple(w.attention_terms), tuple(w.done_terms)) for w in s.workspaces))
 
 
+def _agy_label(name: str) -> str:
+    lower = name.lower()
+    if "gemini" in lower:
+        return "GEM"
+    if any(part in lower for part in ("claude", "gpt", "3p")):
+        return "3P"
+    return "".join(c for c in name if c.isascii() and c.isalnum())[:4].upper() or "GRP"
+
+
 def collect_llms(pool: ThreadPoolExecutor) -> list[LLM]:
-    """Claude(로컬 statusline 스냅샷), Codex(실시간), agy(config 의 agy.host) 한도를 모은다."""
+    """Claude(statusline 스냅샷), Codex(실시간), agy(config 의 agy.host) 한도를 모은다."""
     f_codex = pool.submit(codex_live)
     f_agy = pool.submit(agy_quota)
     cu = claude_usage()
@@ -99,11 +113,30 @@ def collect_llms(pool: ThreadPoolExecutor) -> list[LLM]:
     if not AGY_HOST:  # agy 주소를 설정하지 않았으면 표시 안 함
         return out
     agy = LLM("AGY", "#7aa2f7", login=ag is None and remote_agy.login_needed)
-    for b in ag or []:  # 모델 그룹이 여럿이면 창마다 가장 빠듯한(남은 게 적은) 그룹을 보여준다
-        if b.window == "5h" and (agy.five is None or b.remaining < agy.five.remaining):
-            agy.five = Limit(b.remaining, b.reset, W5)
-        elif b.window == "weekly" and (agy.week is None or b.remaining < agy.week.remaining):
-            agy.week = Limit(b.remaining, b.reset, WEEK)
+    groups: dict[str, dict[str, remote_agy.Bucket | None]] = {}
+    for b in ag or []:
+        group = groups.setdefault(b.group, {"5h": None, "weekly": None})
+        previous = group.get(b.window)
+        if previous is None or b.remaining < previous.remaining:
+            group[b.window] = b
+
+    weekly = [group["weekly"] for group in groups.values() if group["weekly"] is not None]
+    five = min((b for b in ag or [] if b.window == "5h"), key=lambda b: b.remaining, default=None)
+    week = weekly[0] if weekly else None
+    if len(weekly) >= 2:
+        week = max(weekly, key=lambda b: (b.remaining, "gemini" in b.group.lower()))
+        five = groups[week.group]["5h"] or five
+        other = min((b for b in weekly if b is not week), key=lambda b: b.remaining)
+        other_label = _agy_label(other.group)
+        rows = [("5H", five.remaining if five else None),
+                (_agy_label(week.group), week.remaining), (other_label, other.remaining)]
+        agy.bars = [(label, remaining, color_for(remaining), pct(remaining)) for label, remaining in rows]
+        agy.week_note = f"{other_label} {pct(other.remaining)}"
+
+    if five:
+        agy.five = Limit(five.remaining, five.reset, W5)
+    if week:
+        agy.week = Limit(week.remaining, week.reset, WEEK)
     return out + [agy]
 
 
@@ -124,12 +157,15 @@ class LoggingPool(ThreadPoolExecutor):
 
 class Dashboard:
     def __init__(self) -> None:
-        if CFG.get('device') == 'mirabox':
+        device = CFG.get("device")
+        if device == "mirabox":
             from mirabox import Mirabox
             self.deck = Mirabox()
         else:
-            self.deck = D200()
+            # 장치가 없어도 시작하고 다시 연결되면 이어서 그린다.
+            self.deck = open_deck({"model": "d200"} if device == "d200" else None, reconnect=True)
         self.deck.on_event = self.on_event
+        self.deck.on_connect = self.on_reconnect
         self.pool = LoggingPool(max_workers=8)
         self.page = 1
         self.brightness_idx = 2
@@ -168,6 +204,9 @@ class Dashboard:
         self.home_fresh = False
         self.home_note_page = 0
         self.home_extra: list[tuple[int, str, str, str, str]] = []
+        self.home_more = False  # 홈 바로가기가 10개를 넘으면 둘째 화면
+        self.pres = present.Presenter()
+        self.pres_app = ""  # 발표 화면에 보여줄 맨 앞 앱 이름
         self.home_pick = False  # 홈에서 어항을 눌렀을 때: 물멍/불멍 고르기  # 선택 기능이 홈에 추가하는 바로가기
         self.parcels: list = []  # 택배 목록 (parcels.Parcel)
         self.parcels_at = 0.0
@@ -196,6 +235,13 @@ class Dashboard:
     @property
     def brightness(self) -> int:
         return BRIGHTNESS_STEPS[self.brightness_idx]
+
+    def on_reconnect(self) -> None:
+        """장치가 (다시) 연결됨: 누르던 칸 기록을 버리고 지금 화면을 새로 그린다."""
+        self.pressed_at.clear()
+        self.game_handled.clear()
+        self.last_input = time.time()  # 꽂자마자 화면보호기로 가지 않게
+        self.pool.submit(self.render)
 
     # ---- 입력 ----
     def on_event(self, ev: InputEvent) -> None:
@@ -252,10 +298,24 @@ class Dashboard:
         elif self.page == WT_PAGE and ev.index in (10, 12):  # 워크트리 → 뒤로(작업 현황) / 다음(머신)
             self.page = 3 if ev.index == 10 else 4
             self.render()
+        elif self.page == PRES_PAGE and ev.index in (10, 12):  # 발표 화면 ◀ ▶ = 홈으로 (발표는 계속)
+            self.go_page(HOME_PAGE)
+        elif self.page == PRES_PAGE and (ev.index < 10 or ev.index >= 13):
+            present.press(self.pres, ev.index, held, LONG_PRESS, on_uploaded=lambda ok, text: self.render())
+            self.pres_app = present.front_app() if ev.index in (0, 1, 2) else self.pres_app
+            self.render()
+        elif self.page == SHORT_PAGE and ev.index in (10, 12):  # 바로가기 ◀ ▶ = 홈으로
+            self.go_page(HOME_PAGE)
+        elif self.page == SHORT_PAGE and (ev.index < 10 or ev.index >= 13):
+            if shortcuts.press(ev.index):
+                self.render()
         elif self.page in (1, 2) and held >= LONG_PRESS and self.login_llm(ev.index):
             # 로그인이 풀린 LLM 칸 길게: 터미널을 열어 사용자가 직접 로그인
-            ok = remote_agy.open_login()
-            self.toast("AGY", ["터미널에서 로그인", "끝나면 agy 종료"] if ok else ["터미널을 못 열었어요"], "#7aa2f7", 6)
+            if remote_agy.via_collector:  # 수집기는 그 컴퓨터의 평소 로그인을 쓴다: SSH 로그인으로는 안 풀림
+                self.toast("AGY", ["agy 컴퓨터에서", "agy 로그인"], "#7aa2f7", 6)
+            else:
+                ok = remote_agy.open_login()
+                self.toast("AGY", ["터미널에서 로그인", "끝나면 agy 종료"] if ok else ["터미널을 못 열었어요"], "#7aa2f7", 6)
         elif ev.index == 10:
             self.page = PAGES if self.page in (HOME_PAGE, 1) else self.page - 1
             if self.page == AQUA_PAGE:
@@ -296,7 +356,10 @@ class Dashboard:
                     self.render()
             elif ev.index < len(items):
                 pg = items[ev.index][0]
-                if pg == AQUA_PAGE:
+                if pg < 0:  # 더보기 / 처음으로
+                    self.home_more = pg == -1
+                    self.render()
+                elif pg == AQUA_PAGE:
                     self.home_pick = True
                     self.render()
                 else:
@@ -365,9 +428,18 @@ class Dashboard:
         if PARCELS_ON:
             items.append((PARCEL_PAGE, "택배", "도착 예상", "parcel", "#ff9e64"))
         items.append((AQUA_PAGE, "어항", "물멍 · 불멍 · 비 · 바다", "fish", "#7dcfff"))
-        return (items + self.home_extra)[:10]
+        items.append((PRES_PAGE, "발표", "슬라이드 · 타이머 · 녹음", "bell", "#e0af68"))
+        if short := shortcuts.home_item(SHORT_PAGE):
+            items.append(short)
+        items += self.home_extra
+        if len(items) <= 10:
+            return items
+        more, back = (-1, "더보기", "다음 바로가기", "sparkle", "#565f89"), (-2, "처음으로", "첫 바로가기", "home", "#565f89")
+        return items[9:] + [back] if self.home_more else items[:9] + [more]
 
     def render_home(self) -> None:
+        if not self.deck.connected.is_set():
+            return
         if self.home_pick:  # 물멍 / 불멍 고르기: 세로 두 칸짜리 큰 단추 두 개
             body = {i: Button(bg="#101118") for i in range(10)}
             for col, (title, sub, icon, color) in ((0, ("물멍", "어항 · 물소리", "fish", "#7dcfff")),
@@ -405,6 +477,9 @@ class Dashboard:
 
     def play_intro(self) -> None:
         """켜질 때 약 3초 인트로 → 홈. 아무 칸이나 누르면 건너뜀."""
+        if not self.deck.connected.is_set():
+            self.page = HOME_PAGE
+            return
         self.home_notes, self.home_fresh = intro.whats_new(), intro.is_new()
         self.intro_on, self.intro_skip = True, False
         sub = intro.version_text()
@@ -591,25 +666,26 @@ class Dashboard:
         if idx >= len(items):
             return
         w = items[idx]
-        if held < LONG_PRESS:  # 짧게: Herdr 에서 열기
+        if held >= LONG_PRESS:  # 길게: Herdr 에서 열기 (짧게 = 정리, 한 번 더 누르면 실행)
             self.wt_armed = None
             tower = next((x for x in self.raw_studio.workspaces if x.name == TOWER_SPACE), None)
             self.pool.submit(open_in_herdr, w, tower.space_id if tower else None)
             return
         action = "remove" if w.can_remove else "ask"
         path, armed_action = self.armed_now()
-        if path != w.path:  # 길게 첫 번째: 확인 대기
+        if path != w.path:  # 첫 번째: 확인 대기
             self.wt_armed = (w.path, action, time.time() + ARM_SEC)
             what = "워크트리 삭제 (브랜치는 유지)" if action == "remove" else "리드 에이전트에게 정리 요청 전송"
-            self.toast("확인 필요", [f"{w.repo}/{w.name}", what, f"{ARM_SEC}초 안에 길게 한 번 더"], "#f7768e", ARM_SEC)
+            self.toast("확인 필요", [f"{w.repo}/{w.name}", what, f"{ARM_SEC}초 안에 한 번 더 누르면 실행"], "#f7768e", ARM_SEC)
             return
-        self.wt_armed = None  # 길게 두 번째: 실행
+        self.wt_armed = None  # 두 번째: 실행
         self.toast("실행 중…", [f"{w.repo}/{w.name}"], "#e0af68", 30)
 
         def run() -> None:
             ok, out = remove_worktree(w) if armed_action == "remove" else ask_tower(w)
-            done = "삭제 완료" if armed_action == "remove" else "총괄에게 전송함"
-            self.toast(done if ok else "실패", [f"{w.repo}/{w.name}", out[:40]] if not ok else [f"{w.repo}/{w.name}"],
+            done = "삭제 완료" if armed_action == "remove" else "정리 요청함"
+            self.toast(done if ok else "실패", [f"{w.repo}/{w.name}", out[:40]] if (not ok or armed_action != "remove")
+                       else [f"{w.repo}/{w.name}"],
                        "#9ece6a" if ok else "#f7768e")
             self.refresh_worktrees()
 
@@ -821,6 +897,8 @@ class Dashboard:
         return chips
 
     def render(self) -> None:
+        if not self.deck.connected.is_set():
+            return
         if self.intro_on:
             return
         if self.page == HOME_PAGE:
@@ -829,6 +907,25 @@ class Dashboard:
             return
         if self.page == GAME_PAGE:
             self.render_game()
+            return
+        if self.page == PRES_PAGE:
+            with self.render_lock:
+                navs = nav(self.page, PAGES, self.brightness, ("발표", "◀ ▶ 홈으로"))
+                navs[11] = Button(header="발표", title="홈", sub="◀ ▶ 홈으로", bg="#24283b", accent="#565f89")
+                try:
+                    self.deck.set_buttons({**present.page(self.pres), **navs}, small_png=present.wide(self.pres, self.pres_app))
+                except Exception as e:
+                    print(f"{datetime.now():%H:%M:%S} present render error: {e}", flush=True)
+            return
+        if self.page == SHORT_PAGE:
+            with self.render_lock:
+                navs = nav(self.page, PAGES, self.brightness, ("홈", "◀ ▶ 홈으로"))
+                navs[11] = Button(header=shortcuts.title(), title="홈", sub="◀ ▶ 홈으로", bg="#24283b", accent="#565f89",
+                                  raw_header=True)
+                try:
+                    self.deck.set_buttons({**shortcuts.page(), **navs}, small_png=shortcuts.wide())
+                except Exception as e:
+                    print(f"{datetime.now():%H:%M:%S} shortcuts render error: {e}", flush=True)
             return
         with self.render_lock:
             now = datetime.now(timezone.utc)
@@ -890,9 +987,9 @@ class Dashboard:
                     if self.wt_msg and time.time() < self.wt_msg[3]:
                         small = render_message(*self.wt_msg[:3])
                     else:
-                        small = render_message("워크트리", ["짧게: Herdr 에서 열기",
-                                                         "길게 2번: 정리 가능 → 삭제",
-                                                         "길게 2번: 그 외 → 총괄에 정리 요청"])
+                        small = render_message("워크트리", ["누르기 2번: 정리 가능 → 삭제",
+                                                         "누르기 2번: 그 외 → 총괄에 정리 요청",
+                                                         "길게: Herdr 에서 열기"])
                 elif self.wt_msg and time.time() < self.wt_msg[3]:  # 알림(업데이트 등)이 있으면 잠깐 대신 표시
                     small = render_message(*self.wt_msg[:3])
                 else:
@@ -970,6 +1067,8 @@ class Dashboard:
                     self.page, dirty = 5, True
                 if self.page == 5 and self.pomo.state == "running":
                     dirty = True  # 매초 남은 시간·칸 갱신
+                if self.page == PRES_PAGE and (self.pres.active() or self.pres.msg):
+                    dirty = True  # 발표 타이머·녹음 시간 매초 갱신
                 if (self.page == 5 and self.pomo.state == "done") or \
                         ((self.studio.attention or self.studio.done) and self.page in (1, 3)):
                     self.blink_on, dirty = not self.blink_on, True
@@ -984,7 +1083,8 @@ class Dashboard:
                     continue
                 if self.page == GAME_PAGE and self.games.active:
                     continue  # 게임 중엔 화면보호기·주기 갱신 없음
-                if self.saver_sec and not alert and time.time() - self.last_input > self.saver_sec:
+                if self.saver_sec and not alert and not self.pres.active() \
+                        and time.time() - self.last_input > self.saver_sec:  # 발표 중엔 화면보호기 없음
                     self.enter_aquarium(saver=True)
                     continue
                 # 워크트리: 확인 대기·결과 메시지가 만료되면 원래 화면으로
@@ -998,7 +1098,7 @@ class Dashboard:
                     self.render()
             self.fetch_now.clear()
         self.deck.close()
-        if self.deck.disconnected.is_set():
+        if self.deck.disconnected.is_set():  # reconnect=False 로 바꿨을 때만
             print(f"{datetime.now():%H:%M:%S} device disconnected, exiting", flush=True)
             raise SystemExit(1)  # launchd KeepAlive 가 재시작
 

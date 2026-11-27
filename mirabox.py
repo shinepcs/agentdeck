@@ -38,6 +38,12 @@ class Mirabox(D200):
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self.disconnected = threading.Event()
+        self.connected = threading.Event()
+        self.connected.set()
+        self.reconnect = False
+        self._restore_timer = None
+        self.on_connect = None
+        self.on_disconnect = None
         self._images: dict[int, bytes] = {}
         self.on_event = None
         self.on_info = None
@@ -50,6 +56,7 @@ class Mirabox(D200):
                     if self.dev.write(report) != len(report):
                         raise OSError('Incomplete Mirabox HID write')
             except (OSError, ValueError):
+                self.connected.clear()
                 self.disconnected.set()
                 self._stop.set()
                 raise

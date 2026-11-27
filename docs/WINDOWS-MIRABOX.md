@@ -67,11 +67,11 @@ Windows의 맑은 고딕·Segoe 글꼴, 로컬 CPU/메모리/디스크 상태,
 - 지원 USB ID와 키 배치는 HSV293S용입니다. 다른 Mirabox 모델에 그대로 적용하지 마세요.
 - Herdr, Mole 정리 기능과 macOS 터미널 창 이동, 배경음은 Windows에서 지원하지 않습니다.
   원격 Mac 설정과 소리 설정은 기본 예제에서 비활성화했습니다.
-- 에이전트 상태는 훅 기록을 사용합니다. `.\.venv\Scripts\python.exe -X utf8 scripts/install-hooks.py --codex`로
-  Claude Code 훅과 Codex 완료 알림을 연결합니다. 기존 연동은 보존하고 설정 백업을 남깁니다.
+- 에이전트 상태는 훅 기록을 사용합니다. `.\.venv\Scripts\python.exe -X utf8 scripts/install-hooks.py --codex --statusline`로
+  Claude Code 훅, Codex 완료 알림, Claude 한도 수집을 연결합니다. 기존 연동은 보존하고 설정 백업을 남깁니다.
   훅을 설치하기 전 실행 중이던 세션에는 기록이 없을 수 있습니다.
 - Claude 구독 한도는 [공식 status line 데이터](https://code.claude.com/docs/en/statusline#rate-limit-usage)의
-  `rate_limits`를 Python 수집기가 저장합니다. 기존 status line 명령은 그대로 이어서 실행하고,
+  `rate_limits`를 Python 수집기가 저장합니다. 기존 status line 설정을 보존하며,
   초기 화면처럼 한도 데이터가 없는 입력은 기존 값을 지우지 않습니다. 최신 값은 Claude Code의
   작업 응답이나 `/usage` 조회 뒤 전달되며, Claude를 실행하지 않는 동안은 마지막 수집 값입니다.
 - 짧은 작업이 끝나 프로세스가 종료돼도 완료·오류 알림은 최대 하루 유지합니다.
@@ -90,7 +90,7 @@ Windows의 맑은 고딕·Segoe 글꼴, 로컬 CPU/메모리/디스크 상태,
 Mac에서 원격 로그인(SSH)을 켜고 이 PC의 공개키를 Mac 계정의 `~/.ssh/authorized_keys`에 등록합니다.
 개인키는 Windows PC에만 두고 비밀번호·개인키를 저장소에 넣지 마세요.
 Windows의 `~/.ssh/config`에 해당 Mac 별칭을 등록하고 `ssh 별칭 hostname`으로 인증을 확인한 뒤,
-Mac에도 `agent_hook.py`와 `statusline_hook.py`를 설치합니다. 설치기에는 Python 3.11 이상이 필요합니다.
+Mac에서도 `python3 scripts/install-hooks.py --codex --statusline`을 실행합니다. 설치기에는 Python 3.11 이상이 필요합니다.
 Mac 훅 명령의 Python 경로는 SSH의 제한된 PATH에서도 찾을 수 있게 절대 경로를 사용하세요.
 
 개인 `config.json`의 `hooks.hosts`에 `null`(이 PC)과 SSH 별칭을 함께 넣으면

@@ -15,34 +15,55 @@ import socket
 import subprocess
 import sys
 
+import platform_compat
 from remote_herdr import StudioState, Workspace
 
 AGENTS_DIR = "~/.cache/d200/agents"
 STALE_SEC = 24 * 3600
 
-# 원격(또는 로컬)에서 실행: 짧은 작업도 폴링 전에 완료 알림이 사라지지 않게 유지
+# 원격(또는 로컬)에서 실행: 살아 있는 세션과 최근 완료·오류를 JSON 목록으로 출력
+# 원격에서는 platform_compat 를 못 쓴다. Windows 에서 os.kill(pid, 0) 은 프로세스를 종료하므로 OpenProcess 를 쓴다.
 SCAN = r'''
-import glob, json, os, time, sys
-if os.name == "nt":
-    import psutil
+import glob, json, os, sys, time
+def alive(pid):
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+        k.CloseHandle.argtypes = (wintypes.HANDLE,)
+        h = k.OpenProcess(0x1000, False, pid)
+        if not h:
+            return False
+        code = wintypes.DWORD()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259
+    try:
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
 out = []
+for p in glob.glob(os.path.expanduser("%s/*.json.*")):  # 훅이 덮어쓰다 남긴 임시 파일 (1분 지나면 버려진 것)
+    try:
+        if time.time() - os.path.getmtime(p) > 60:
+            os.remove(p)
+    except Exception:
+        pass
 for p in glob.glob(os.path.expanduser("%s/*.json")):
     try:
         with open(p, encoding="utf-8") as fp:
             d = json.load(fp)
-        alive = True
         try:
             pid = int(d.get("pid") or 0)
-            if pid <= 0:
-                alive = False
-            elif os.name == "nt":
-                alive = psutil.pid_exists(pid)
-            else:
-                os.kill(pid, 0)
-        except Exception:
-            alive = False
+        except (TypeError, ValueError):
+            pid = 0
         finished = d.get("status") in ("done", "error")
-        if (not alive and not finished) or time.time() - d.get("updated", 0) > %d:
+        if (not finished and not alive(pid)) or time.time() - d.get("updated", 0) > %d:
             os.remove(p)
             continue
         out.append(d)
@@ -93,7 +114,7 @@ if sys.platform == "darwin":
         except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
             pass
 print(json.dumps(out))
-''' % (AGENTS_DIR, STALE_SEC)
+''' % (AGENTS_DIR, AGENTS_DIR, STALE_SEC)
 
 # 세션 정보 (term id → 기록) : 눌렀을 때 이동에 쓴다
 _sessions: dict[str, dict] = {}
@@ -144,6 +165,8 @@ def focus_session(term: str) -> bool:
         return False
     if d.get("_ssh") is not None:
         return False  # 다른 맥에서 도는 세션: 이 맥에서 창을 띄울 수 없음
+    if d.get("platform") == "win32":
+        return _focus_windows(d)
     bundle, tty, cwd = d.get("bundle", ""), d.get("tty", ""), d.get("cwd", "")
     dev = f"/dev/{tty}" if tty and tty not in ("??", "-") else ""
     if bundle == "com.googlecode.iterm2" and dev:
@@ -185,6 +208,38 @@ end tell''')
         subprocess.run(["open", "-b", bundle], timeout=10)  # 앱만 앞으로 (Ghostty, Herdr 등)
         return True
     return False
+
+
+_hook_mod = None
+
+
+def _window_app(pid: int) -> tuple[int, str]:
+    """Windows: 에이전트 pid 에서 위로 올라가 창을 가진 앱 (앱 pid, 종류). 훅과 같은 규칙 (hooks/agent_hook.py)."""
+    global _hook_mod
+    try:
+        if _hook_mod is None:
+            import importlib.util
+
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hooks", "agent_hook.py")
+            spec = importlib.util.spec_from_file_location("_agentdeck_hook", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _hook_mod = mod
+        _, _, app_pid, app = _hook_mod._win_lineage(start=pid)
+        return app_pid, app
+    except Exception:
+        return 0, ""
+
+
+def _focus_windows(d: dict) -> bool:
+    """Windows: VS Code · Cursor 는 그 프로젝트 창을 열고, 그 밖(Windows Terminal 등)은 세션이 도는 앱 창을 앞으로."""
+    app, cwd, app_pid = d.get("app", ""), d.get("cwd", ""), int(d.get("app_pid") or 0)
+    if not app and not app_pid and d.get("pid"):
+        # 기록에 앱이 없다 (예전 훅이 쓴 기록, 또는 그때 창이 없었음): 지금 다시 찾는다
+        app_pid, app = _window_app(int(d["pid"]))
+    if app in ("code", "cursor") and cwd and platform_compat.run_cli(app, cwd):
+        return True
+    return platform_compat.activate_pid(app_pid)
 
 
 def focus(ws: Workspace, step: int = 0) -> bool:

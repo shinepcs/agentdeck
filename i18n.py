@@ -1,6 +1,6 @@
 """화면·터미널 문구 언어 (config.json 의 "ui_lang": "auto" | "ko" | "en").
 
-- "auto"(또는 생략): macOS 시스템 언어를 따른다. 한국어면 ko, 그 밖의 언어는 en.
+- "auto"(또는 생략): 시스템 표시 언어(macOS · Windows)를 따른다. 한국어면 ko, 그 밖의 언어는 en.
 - 기기 화면: 페이지 코드는 한국어로 문구를 만들고, 그리는 단계(render_icon·시계 패널)에서 tr() 로 바꾼다.
   숫자가 들어간 문구는 정규식, 나머지는 긴 문구부터 치환한다.
 - 터미널 안내·오류: t("한국어", "English") 로 두 언어를 나란히 적는다.
@@ -10,19 +10,15 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
+
+import platform_compat
 
 
 def system_lang() -> str:
-    """macOS 의 첫 번째 선호 언어가 한국어면 'ko', 아니면 'en'."""
-    try:
-        out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True,
-                             text=True, timeout=3).stdout
-        first = re.search(r'"?([A-Za-z]{2,3})[-_"\s]', out)
-        if first:
-            return "ko" if first[1].lower() == "ko" else "en"
-    except Exception:
-        pass
+    """시스템의 첫 번째 표시 언어가 한국어면 'ko', 아니면 'en'."""
+    code = platform_compat.ui_language()
+    if code:
+        return "ko" if code == "ko" else "en"
     env = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
     return "ko" if env.lower().startswith("ko") else "en"
 
@@ -50,7 +46,16 @@ PATTERNS: list[tuple[str, str]] = [
     (r"캐시 정리 가능 ([\d.]+[GT]B)", r"\1 reclaimable"),
     (r"정리 가능 ([\d.]+[GT]B)", r"\1 reclaimable"),
     (r"(\d+)초마다", r"every \1s"),
+    (r"(\d+)시간 뒤 바닥", r"empty in \1h"),
+    (r"슬라이드 (\d+)", r"Slide \1"),
+    (r"시연 (\d+)", r"Demo \1"),
+    (r"목표 (\d+)분", r"Target \1 min"),
+    (r"#(\d+) 올림 · 강의 노트 만드는 중", r"#\1 uploaded · making lecture notes"),
+    (r"● 녹음 (\S+) · ★(\d+) · Q(\d+)", r"● REC \1 · ★\2 · Q\3"),
+    (r"(\d+)일 뒤 바닥", r"empty in \1d"),
+    (r"리셋 때 ~(\d+)% 남음", r"~\1% left at reset"),
     (r"(\d+)초 안에 길게 한 번 더", r"Hold again within \1s"),
+    (r"(\d+)초 안에 한 번 더 누르면 실행", r"Press again within \1s to run"),
     (r"(\d+)개 변경 반영", r"\1 changes applied"),
     (r"(\d+)번 · (\d+)번 코 차이 접전!", r"#\1 · #\2 neck and neck!"),
     (r"(\d+)일 내", r"in \1d"),
@@ -60,7 +65,9 @@ PATTERNS: list[tuple[str, str]] = [
     (r"(\d+)회$", r"\1x"),
     (r"(\d+)종$", r"\1 games"),
     (r"가동 (\d+)일", r"up \1d"),
+    (r"(\d+)–(\d+) / 총 (\d+)개", r"\1–\2 of \3"),
     (r"(\d+)개 항목", r"\1 items"),
+    (r"(\d+)곳$", r"\1 links"),  # 바로가기 페이지 항목 수
     (r"(\d+)개", r"\1 items"),
     (r"(최고|시도) (\d+)번", r"\1 \2"),  # 게임 횟수
     (r"(\d+)코인 걸기", r"Bet \1"),
@@ -186,7 +193,9 @@ WORDS: list[tuple[str, str]] = sorted([
     ("아래 오른쪽 두 칸: 길게 2번 = 실행", "Bottom-right two: hold twice = run"), ("짧게 = 설명", "tap = info"),
     ("Mole 이 설치되지 않은 기기", "Mole not installed"), ("짧게: Herdr 에서 열기", "Tap: open in Herdr"),
     ("길게 2번: 정리 가능 → 삭제", "Hold twice: mergeable → remove"),
-    ("길게 2번: 그 외 → 총괄에 정리 요청", "Hold twice: others → ask lead"),
+    ("길게 2번: 그 외 → 총괄에 정리 요청", "Hold twice: others → ask lead"), ("누르기 2번: 정리 가능 → 삭제", "Press twice: mergeable → remove"),
+    ("누르기 2번: 그 외 → 총괄에 정리 요청", "Press twice: others → ask lead"), ("길게: Herdr 에서 열기", "Hold: open in Herdr"),
+    ("한 번 더 누르면 실행", "Press again to run"), ("정리 요청함", "Cleanup requested"),
     ("길게 2번: 비우기", "Hold twice: empty"), ("길게 2번: 정리", "Hold twice: purge"),
     ("지울 산출물이 없어요", "nothing to remove"), ("비움 완료", "Emptied"),
     ("정리 가능 상태가 아님", "not ready to remove"), ("업데이트 실패", "Update failed"), ("fetch 실패", "fetch failed"),
@@ -194,7 +203,7 @@ WORDS: list[tuple[str, str]] = sorted([
     ("% 사용", "% used"), ("눌러봐", "Press me"), ("무제한", "Unlimited"), ("큰 파도", "big wave"),
     ("먹이", "feed"), ("장작", "log"), ("실패", "failed"), ("기타", "Other"), ("한도", "Limits"),
     ("집중", "Focus"), ("홈", "Home"),
-    ("터미널에서 로그인", "Log in in Terminal"), ("끝나면 agy 종료", "then quit agy"),
+    ("터미널에서 로그인", "Log in in Terminal"), ("agy 컴퓨터에서", "On the agy computer"), ("agy 로그인", "sign in to agy"), ("끝나면 agy 종료", "then quit agy"),
     ("터미널을 못 열었어요", "couldn't open Terminal"), ("길게: 로그인", "Hold: log in"), ("로그인", "Log in"),
     ("크레딧", "credits"), ("요금제", "plan"), ("리셋 정보 없음", "no reset info"),
     ("확인 전", "not checked"), ("리셋됨", "reset"), ("리셋", "reset"), ("갱신", "Refresh"), ("이전", "Prev"), ("다음", "Next"),
@@ -202,7 +211,25 @@ WORDS: list[tuple[str, str]] = sorted([
     ("비우기", "Empty"), ("정리?", "Purge?"), ("정리", "Purge"), ("삭제?", "Remove?"),
     ("메모리", "Memory"), ("디스크", "Disk"), ("건강", "Health"), ("실행", "run"), ("하위", "sub"),
     ("결정", "Decide"), ("완료", "Done"), ("작업", "Working"), ("대기", "Idle"), ("방치", "Stale"),
-    ("오래됨", "Old"), ("정상", "OK"), ("변경", "changes"), ("앞섬", "ahead"), ("과속", "Too fast"),
+    ("오래됨", "Old"), ("정상", "OK"), ("변경", "changes"), ("앞섬", "ahead"), ("과속", "Too fast"), ("바닥 예상", "Runs out"), ("발표", "Present"), ("슬라이드 · 타이머 · 녹음", "Slides · timer · rec"), ("더보기", "More"),
+    ("다음 바로가기", "more shortcuts"), ("처음으로", "Back"), ("첫 바로가기", "first shortcuts"), ("◀ ▶ 홈으로", "◀ ▶ to home"),
+    ("마이크 없음", "No mic"), ("녹음 실패", "Rec failed"), ("agentnote 없음 · 파일만 저장", "no agentnote · file saved"),
+    ("올리기 실패", "Upload failed"), ("올림", "uploaded"), ("가리기", "Blank"), ("가림", "Blanked"),
+    ("검은 화면 (B)", "black screen (B)"), ("한 번 더: 되돌리기", "again: restore"), ("화면", "Screen"),
+    ("● 녹음 중", "● REC"), ("누르면 끝 · 올리기", "tap: stop · upload"), ("지금 시점 표시", "mark this moment"),
+    ("질문 시점 표시", "mark a question"), ("● 녹음", "● Rec"), ("강의 녹음", "Lecture rec"), ("끝나면 강의 노트로", "→ lecture notes"),
+    ("녹음 중에 사용", "while recording"), ("중요", "Key"), ("질문", "Question"), ("발표 타이머", "talk timer"),
+    ("짧게: 계속 · 길게: 초기화", "tap: resume · hold: reset"), ("짧게: 멈춤 · 길게: 초기화", "tap: pause · hold: reset"),
+    ("누를 때마다 바꾸기", "tap to change"), ("목표 시간", "Target"), ("눌러서 열기", "tap to open"),
+    ("눌러 열기 · 길게: 다음", "tap: open · hold: next"), ("시연 바로가기", "Demo shortcuts"), ("남음 ", "left "),
+    ("초과 ", "over "), ("녹음 꺼짐", "not recording"), ("손쉬운 사용 권한을 확인하세요", "check Accessibility permission"),
+    ("키를 못 보냈어요", "Couldn't send key"), ("★ 중요 · Q 질문 표시를 쓸 수 있어요", "★ key · Q question marks ready"),
+    ("녹음 시작", "Recording"), ("시작", "Start"), ("녹음 못 함", "Can't record"), ("마이크 권한을 확인하세요", "check microphone permission"),
+    ("★ 중요 표시", "★ marked"), ("Q 질문 표시", "Q marked"), ("열지 못했어요", "Couldn't open"),
+    ("바로가기", "Shortcuts"), ("칸을 누르면 열려요", "tap a key to open"), (" · 여기: 다음 묶음", " · here: next set"),
+    ("열었어요", "Opened"),
+    ("녹음 파일이 없어요", "No recording file"), ("agentnote 로 올리는 중…", "uploading to agentnote…"), ("녹음 끝", "Stopped"),
+    ("강의 노트", "Lecture notes"), ("올리기 못 함", "Upload failed"), ("남음 예상", "Unused"),
     ("적정", "On track"), ("여유", "Ahead"), ("추천", "Best"), ("확인", "check"), ("취소", "Cancel"),
     ("마다", " each"), ("초", "s"), ("없음", "none"), ("타이머", "Timer"), ("종료", "end"),
 ], key=lambda kv: -len(kv[0]))

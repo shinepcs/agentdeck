@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import io
-import os
 from datetime import datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
+import platform_compat
 from config import CFG
 from i18n import t, tr
 
@@ -22,29 +22,19 @@ class _Draw(ImageDraw.ImageDraw):
         return super().textlength(tr(text), *args, **kwargs)
 
 W, H = 458, 196
-SF_ROUNDED = "/System/Library/Fonts/SFNSRounded.ttf"
-KR = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
-EMOJI_FONT = "/System/Library/Fonts/Apple Color Emoji.ttc"
-if os.name == "nt":
-    _fonts = os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")
-    SF_ROUNDED = os.path.join(_fonts, "segoeuib.ttf")
-    KR = os.path.join(_fonts, "malgun.ttf")
-    EMOJI_FONT = os.path.join(_fonts, "seguiemj.ttf")
 WEEKDAYS = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"]
+# _kr 의 index 는 macOS Apple SD Gothic Neo(.ttc) 안의 굵기 번호. 다른 OS 에선 같은 굵기의 글꼴로 바꾼다
+_KR_WEIGHT = {0: "regular", 2: "medium", 4: "semibold", 6: "bold", 8: "light"}
 
 
 def _sf(size: int, weight: bytes = b"Semibold") -> ImageFont.FreeTypeFont:
-    f = ImageFont.truetype(SF_ROUNDED, size)
-    try:
-        f.set_variation_by_name(weight)
-    except Exception:
-        pass
-    return f
+    """큰 숫자용 둥근 글꼴 (macOS SF Rounded, Windows Segoe UI)."""
+    return platform_compat.truetype("rounded", size, weight.decode().lower())
 
 
 def _kr(size: int, index: int) -> ImageFont.FreeTypeFont:
     # index: 0 Regular, 2 Medium, 4 SemiBold, 6 Bold, 8 Light
-    return ImageFont.truetype(KR, size, index=0 if os.name == "nt" else index)
+    return platform_compat.truetype("kr", size, _KR_WEIGHT.get(index, "regular"))
 
 
 def _mirabox_rows(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> bytes:

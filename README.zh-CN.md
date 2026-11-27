@@ -37,9 +37,14 @@
 
 ## 🛒 准备工作
 
-- **Ulanzi Stream Controller D200**：在 [AliExpress 搜索结果](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html) 里 **挑最便宜的或你喜欢的卖家** 即可。也可以去 [Ulanzi 官方商店](https://www.ulanzi.com/products/stream-deck-d200)。
-  - ⚠️ 请确认商品确实是 **D200**。名字相近的 **D200X**（带旋钮）和 **D200H** 是不同型号，尚未测试。
+- **Ulanzi Stream Controller D200**：可以在 [AliExpress 的 Ulanzi 官方店](https://s.click.aliexpress.com/e/_c30mEPxl)（推广链接¹）购买，也可以在 [AliExpress 搜索结果](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html) 里 **挑最便宜的或你喜欢的卖家**。也可以去 [Ulanzi 官网](https://www.ulanzi.com/products/stream-deck-d200)。
+  - ¹ 推广链接：通过此链接购买，制作 agentdeck 的 Coldbyte 会获得少量佣金，价格不变。
+  - ⚠️ 请确认商品确实是 **D200**。名字相近的 **D200X**（带旋钮）是不同型号，尚未测试。
+  - **D200H** 也可以使用：在 `config.json` 中加入 `"device": {"model": "d200h"}`（会调整宽格尺寸和输入差异）。
+- **Elgato Stream Deck MK.2 / XL**（实验性支持，欢迎反馈实机体验）。运行 `pip install -r requirements-elgato.txt` 安装后即可自动检测，也可以设置 `"device": {"driver": "elgato"}` 手动选择。右侧宽格分两半显示在 13 和 14 号键上。
+- **Mirabox StreamDock (293 · 293V3 · 293S · 293SV3) / Ajazz AKP153**（实验性支持，欢迎反馈实机体验）。无需额外安装软件包即可自动检测。手动选择时，可以用 `"device": {"driver": "mirabox", "model": "293s"}` 指定型号。用 `scripts/probe_mirabox.py` 检查画面方向和按键顺序。
 - macOS（Apple Silicon）、Python 3.11+
+  - 也支持 **Windows 10/11** → [Guide: Using it on Windows](docs/GUIDE.en.md#2-5-using-it-on-windows)
 
 ## 🧩 功能
 
@@ -75,7 +80,7 @@ Claude、Codex 和 agy 的 **5 小时与每周剩余额度**（可选：Google F
 <td valign="top">
 
 ### 工作树
-git worktree 按 **已失效、可合并、较旧、活跃** 分组。长按两次即可删除已合并的工作树，或让主智能体帮忙整理。
+git worktree 按 **已失效、可合并、较旧、活跃** 分组。按两次即可删除已合并的工作树，或让主智能体帮忙整理。
 
 <sub>→ [指南：工作树](docs/GUIDE.en.md#43-worktrees)</sub>
 
@@ -99,6 +104,8 @@ git worktree 按 **已失效、可合并、较旧、活跃** 分组。长按两�
 ### 5 · 番茄钟
 十个格子 **从最后一格开始倒着** 消减。时间到时闪烁并发送 macOS 通知。
 
+**演示模式**（主页 → 演示）：幻灯片 ◀ ▶（Keynote、PowerPoint、PDF、Google 幻灯片）、目标时长计时器（剩 5 分钟变黄、超时变红）、黑屏、讲课录音 → [agentnote](https://github.com/jakeparkcolde/agentnote) 讲课笔记、★重点和 Q 提问时间标记、演示快捷方式（`config.json` 中的 `presentation.demos`）。首次使用时 macOS 会请求辅助功能和麦克风权限。
+
 <sub>→ [指南：番茄钟](docs/GUIDE.en.md#45-pomodoro-page-5)</sub>
 
 </td>
@@ -119,7 +126,7 @@ git worktree 按 **已失效、可合并、较旧、活跃** 分组。长按两�
 <td valign="top">
 
 ### 7 · 小游戏
-上方十个按键变成游戏面板：**打地鼠**（30 秒，金色 +3，炸弹 −3）、**记忆**（按按键亮起的顺序重复）、和水族箱小伙伴一起玩 **翻牌配对**、每个转轮由你亲手停下的 **老虎机**、可以要牌、停牌和加倍的 **21 点**、与电脑对战的 **扑克对决**，以及在上方五个按键组成的赛道上进行的 **赛马**（可押独赢、连赢、正序连赢和三重彩）。分数和金币都会保存。
+上方十个按键变成游戏面板：**打地鼠**（30 秒，金色 +3，炸弹 −3）、**记忆**（按按键亮起的顺序重复）、和水族箱小伙伴一起玩 **翻牌配对**、每个转轮由你亲手停下的 **老虎机**、可以要牌、停牌和加倍的 **21 点**、与电脑对战的 **扑克对决**、在上方五个按键组成的赛道上进行的 **赛马**（可押独赢、连赢、正序连赢和三重彩），以及掷骰子收购 AI 公司、收取 API 使用费的桌游 **AI 创业大亨**（你 + 两名电脑玩家）。分数和金币都会保存。
 
 <sub>→ [指南：小游戏](docs/GUIDE.en.md#47-games-page-7)</sub>
 
@@ -185,7 +192,7 @@ flowchart LR
 
 > ⚠️ Codex 额度查询使用的是 **未公开的内部接口**，随时可能变更或失效。请查阅该服务的条款，风险自负。
 
-agy 通过 SSH 运行官方只读 CLI 命令 `agy -p /usage --output-format json`（CLI 1.1.11+）。相关要求请见 [Antigravity 额度](docs/ANTIGRAVITY.md)。
+agy 通过 SSH 运行官方只读 CLI 命令 `agy -p /usage --output-format json`（CLI 1.1.11+）。如果登录经常失效，请在运行 agy 的电脑上安装一次采集任务：`.venv/bin/python remote_agy.py --install`。相关要求请见 [Antigravity 额度](docs/ANTIGRAVITY.md)。
 
 ## 🗺 路线图
 

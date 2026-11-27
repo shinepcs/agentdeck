@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+import platform_compat
 from config import EXTERNAL_DRIVES_CFG, MACHINES_CFG
 
 # 외장 드라이브: (볼륨 이름, 연결된 컴퓨터 표시 이름) — 분리되면 경고 (config.json)
@@ -56,30 +56,14 @@ class Volume:
 
 
 def _probe(name: str, target: str | None) -> MachineStat:
-    if target is None and os.name == "nt":
-        try:
-            import psutil
-
-            mem = psutil.virtual_memory()
-            disk = psutil.disk_usage(os.environ.get("SystemDrive", "C:") + os.sep)
-            volumes = []
-            for part in psutil.disk_partitions():
-                try:
-                    usage = psutil.disk_usage(part.mountpoint)
-                    volumes.append(Volume(part.mountpoint, name, True, usage.total / 1024**3, usage.free / 1024**3))
-                except OSError:
-                    continue
-            return MachineStat(name, True, cpu=psutil.cpu_percent(interval=0.1), mem_used=mem.percent,
-                               mem_gb=mem.total / 1024**3, disk_used=disk.percent,
-                               disk_free_gb=disk.free / 1024**3,
-                               uptime_days=(time.time() - psutil.boot_time()) / 86400, volumes=volumes)
-        except Exception:
-            return MachineStat(name, False)
-    cmd = ["bash", "-s"] if target is None else \
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", target, "bash", "-s"]
     try:
-        r = subprocess.run(cmd, input=PROBE.encode('utf-8'), capture_output=True, timeout=25)
-        d = json.loads(r.stdout.strip().splitlines()[-1])
+        # 이 컴퓨터가 Windows · Linux 면 직접 잰다 (PROBE 는 macOS 용 bash 스크립트). 원격(ssh)은 맥이라고 본다
+        d = platform_compat.local_machine_stats() if target is None else None
+        if d is None:
+            cmd = ["bash", "-s"] if target is None else \
+                ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", target, "bash", "-s"]
+            r = subprocess.run(cmd, input=PROBE.encode("utf-8"), capture_output=True, timeout=25)
+            d = json.loads(r.stdout.strip().splitlines()[-1])
     except Exception:
         return MachineStat(name, False)
     total, avail = d["disk_total_kb"], d["disk_avail_kb"]

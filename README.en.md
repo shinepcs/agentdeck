@@ -37,9 +37,14 @@ A macOS dashboard that drives the Ulanzi D200 directly, without the vendor app
 
 ## 🛒 What you need
 
-- **Ulanzi Stream Controller D200**: pick **the cheapest or any seller you like** from the [AliExpress search results](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html). There's also the [Ulanzi store](https://www.ulanzi.com/products/stream-deck-d200).
-  - ⚠️ Make sure the listing really is the **D200**. The similarly named **D200X** (with knobs) and **D200H** are different models and haven't been tested.
+- **Ulanzi Stream Controller D200**: get it from the [Ulanzi official store on AliExpress](https://s.click.aliexpress.com/e/_c30mEPxl) (affiliate link¹), or pick **the cheapest or any seller you like** from the [AliExpress search results](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html). There's also the [Ulanzi website](https://www.ulanzi.com/products/stream-deck-d200).
+  - ¹ Affiliate link: if you buy through it, Coldbyte (who makes agentdeck) earns a small commission at no extra cost to you.
+  - ⚠️ Make sure the listing really is the **D200**. The similarly named **D200X** (with knobs) is a different model and hasn't been tested.
+  - The **D200H** works too: add `"device": {"model": "d200h"}` to `config.json` (it adjusts the wide tile size and input quirks).
+- **Elgato Stream Deck MK.2 / XL** (experimental, hardware feedback welcome). Run `pip install -r requirements-elgato.txt` for auto-detection, or set `"device": {"driver": "elgato"}` after installing to select it directly. The wide tile on the right spans keys 13 and 14.
+- **Mirabox StreamDock (293 · 293V3 · 293S · 293SV3) / Ajazz AKP153** (experimental, hardware feedback welcome). Auto-detection uses the standard dependencies. To select a model directly, set `"device": {"driver": "mirabox", "model": "293s"}` with your model. Check rotation and key order with `scripts/probe_mirabox.py`.
 - macOS (Apple Silicon), Python 3.11+
+  - Also runs on **Windows 10/11** → [Guide: Using it on Windows](docs/GUIDE.en.md#2-5-using-it-on-windows)
 
 ## 🧩 Features
 
@@ -75,7 +80,7 @@ Agent status and running count per project
 <td valign="top">
 
 ### Worktrees
-git worktrees grouped as **stale, mergeable, old, active**. Hold twice to remove a merged worktree or ask the lead agent to tidy up.
+git worktrees grouped as **stale, mergeable, old, active**. Press twice to remove a merged worktree or ask the lead agent to tidy up.
 
 <sub>→ [Guide: worktrees](docs/GUIDE.en.md#43-worktrees)</sub>
 
@@ -99,6 +104,10 @@ CPU, memory, disk and external drives across Macs, with the [Mole](https://githu
 ### 5 · Pomodoro
 Ten cells drain **from the last one backwards**. Blinks and sends a macOS notification when time is up.
 
+**Presentation mode** (Home → Present): slide ◀ ▶ (Keynote, PowerPoint, PDF, Google Slides), target-time timer (yellow at 5 min left, red when over), blank screen, lecture recording → [agentnote](https://github.com/jakeparkcolde/agentnote) lecture notes, ★ key-point and Q question marks, demo shortcuts (`presentation.demos` in `config.json`). With more than two demos, hold a demo key to show the next pair. macOS asks for Accessibility and microphone permission on first use.
+
+**Shortcuts page** (Home → Shortcuts): sites, apps and files listed in `shortcuts.items` in `config.json`, one per key, ten at a time (handy as a portfolio of sites you built). Press a key to open it; with more than ten, press the wide tile for the next ten. `shortcuts.title` renames the Home tile, and with an empty list no Home tile appears.
+
 <sub>→ [Guide: pomodoro](docs/GUIDE.en.md#45-pomodoro-page-5)</sub>
 
 </td>
@@ -119,7 +128,7 @@ Korean stocks coloured by daily change, like [HeatTab](https://heattab.app) (red
 <td valign="top">
 
 ### 7 · Games
-The top ten keys become a game board: **whack-a-mole** (30 s, golden +3, bomb −3), **memory** (repeat the order keys light up in), **pairs** with the aquarium friends, **slots** where you stop each reel yourself, **blackjack** with hit, stand and double, a **poker duel** against the computer, and a **horse race** (win, quinella, exacta and trio bets) run across a track made from the top five keys. Scores and coins are saved.
+The top ten keys become a game board: **whack-a-mole** (30 s, golden +3, bomb −3), **memory** (repeat the order keys light up in), **pairs** with the aquarium friends, **slots** where you stop each reel yourself, **blackjack** with hit, stand and double, a **poker duel** against the computer, a **horse race** (win, quinella, exacta and trio bets) run across a track made from the top five keys, and **AI Startup Tycoon**, a dice board game where you buy AI companies and collect API fees against two computer players. Scores and coins are saved.
 
 <sub>→ [Guide: games](docs/GUIDE.en.md#47-games-page-7)</sub>
 
@@ -185,7 +194,7 @@ flowchart LR
 
 > ⚠️ The Codex lookup uses **undocumented internal endpoints**. They may change or stop working at any time. Check the service's terms and use it at your own risk.
 
-agy runs the official read-only CLI command `agy -p /usage --output-format json` over SSH (CLI 1.1.11+). See [Antigravity quota](docs/ANTIGRAVITY.md) for requirements.
+agy runs the official read-only CLI command `agy -p /usage --output-format json` over SSH (CLI 1.1.11+). If the login keeps expiring, install the collector on the agy computer once: `.venv/bin/python remote_agy.py --install`. See [Antigravity quota](docs/ANTIGRAVITY.md) for requirements.
 
 ## 🗺 Roadmap
 

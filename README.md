@@ -66,9 +66,14 @@ Ulanzi D200을 공식 앱 없이 직접 제어하는 macOS 대시보드
 
 ## 🛒 준비물
 
-- **Ulanzi Stream Controller D200**: [알리익스프레스 검색 결과](https://ko.aliexpress.com/w/wholesale-ulanzi-%EC%8A%A4%ED%8A%B8%EB%A6%BC%EB%8D%B1.html)에서 **최저가나 마음에 드는 판매처**를 골라 사면 돼요. [Ulanzi 공식 스토어](https://www.ulanzi.com/products/stream-deck-d200)도 있어요.
-  - ⚠️ 상품명에 **D200**이 맞는지 꼭 확인하세요. 이름이 비슷한 **D200X**(노브 포함)와 **D200H**는 다른 모델이라 동작을 확인하지 않았어요.
+- **Ulanzi Stream Controller D200**: [알리익스프레스 Ulanzi 공식 스토어](https://s.click.aliexpress.com/e/_c30mEPxl)(제휴 링크¹)에서 사거나, [알리익스프레스 검색 결과](https://ko.aliexpress.com/w/wholesale-ulanzi-%EC%8A%A4%ED%8A%B8%EB%A6%BC%EB%8D%B1.html)에서 **최저가나 마음에 드는 판매처**를 골라도 돼요. [Ulanzi 공식 홈페이지](https://www.ulanzi.com/products/stream-deck-d200)도 있어요.
+  - ¹ 제휴 링크예요. 이 링크로 사시면 agentdeck을 만드는 콜드바이트가 소정의 수수료를 받고, 가격은 똑같아요.
+  - ⚠️ 상품명에 **D200**이 맞는지 꼭 확인하세요. 이름이 비슷한 **D200X**(노브 포함)는 다른 모델이라 동작을 확인하지 않았어요.
+  - **D200H**도 쓸 수 있어요. `config.json`에 `"device": {"model": "d200h"}`를 넣으세요 (넓은 칸 크기·입력 차이를 맞춰요).
+- **Elgato Stream Deck MK.2 / XL** (실험적 지원, 실기 피드백 환영) · `pip install -r requirements-elgato.txt`로 설치하면 자동 감지해요. 직접 선택하려면 `"device": {"driver": "elgato"}`를 넣으세요. 오른쪽 넓은 타일은 13·14번 키에 나눠 표시해요.
+- **Mirabox StreamDock (293 · 293V3 · 293S · 293SV3) / Ajazz AKP153** (실험적 지원, 실기 피드백 환영) · 추가 패키지 없이 자동 감지해요. 직접 선택하려면 `"device": {"driver": "mirabox", "model": "293s"}`처럼 모델을 지정하세요. 회전과 키 순서는 `scripts/probe_mirabox.py`로 확인해요.
 - macOS(Apple Silicon), Python 3.11 이상
+  - **Windows 10/11**에서도 돌아가요 → [가이드: Windows에서 쓰기](docs/GUIDE.md#2-5-windows에서-쓰기)
 
 ## 🧩 기능
 
@@ -104,7 +109,7 @@ Claude · Codex · agy의 **5시간 / 주간 남은 한도**(선택: Google Flow
 <td valign="top">
 
 ### 워크트리
-git 워크트리를 **방치 · 정리 가능 · 오래됨 · 작업 중**으로 분류. 길게 두 번 누르면 머지된 워크트리를 삭제하거나 리드 에이전트에게 정리를 요청해요.
+git 워크트리를 **방치 · 정리 가능 · 오래됨 · 작업 중**으로 분류. 두 번 누르면 머지된 워크트리를 삭제하거나 리드 에이전트에게 정리를 요청해요.
 
 <sub>→ [가이드: 워크트리](docs/GUIDE.md#43-워크트리)</sub>
 
@@ -128,6 +133,10 @@ git 워크트리를 **방치 · 정리 가능 · 오래됨 · 작업 중**으로
 ### 5 · 뽀모도로
 칸 10개가 **마지막 칸부터 거꾸로** 비워지는 타이머. 끝나면 깜빡임과 맥 알림으로 알려줘요.
 
+**발표 모드** (홈 → 발표): 슬라이드 ◀ ▶ (키노트·파워포인트·PDF·구글 슬라이드), 목표 시간 타이머(5분 전 노랑·초과 빨강), 화면 가리기, 강의 녹음 → [agentnote](https://github.com/jakeparkcolde/agentnote) 강의 노트, ★ 중요·Q 질문 시점 표시, 시연 바로가기(`config.json` 의 `presentation.demos`). 시연 바로가기가 2개보다 많으면 칸을 길게 눌러 다음 두 개로 넘어가요. 처음 쓸 때 macOS 가 손쉬운 사용·마이크 권한을 물어요.
+
+**바로가기 페이지** (홈 → 바로가기): `config.json` 의 `shortcuts.items` 에 적은 사이트·앱·파일을 한 칸에 하나씩, 열 개씩 보여줘요(만든 사이트 포트폴리오처럼). 칸을 누르면 열리고, 열 개보다 많으면 넓은 칸을 눌러 다음 열 개로 넘어가요. `shortcuts.title` 로 홈 칸 이름을 바꿀 수 있고, 목록이 비어 있으면 홈에 칸이 생기지 않아요.
+
 <sub>→ [가이드: 뽀모도로](docs/GUIDE.md#45-뽀모도로-5페이지)</sub>
 
 </td>
@@ -148,7 +157,7 @@ git 워크트리를 **방치 · 정리 가능 · 오래됨 · 작업 중**으로
 <td valign="top">
 
 ### 7 · 게임
-위 10칸이 게임판이 돼요. **두더지 잡기**(30초, 황금 +3 · 폭탄 -3), 켜진 순서를 따라 누르는 **순서 기억**, 어항 친구들로 하는 **짝 맞추기**, STOP으로 릴을 멈추는 **슬롯머신**, 히트·스탠드·더블이 되는 **블랙잭**, 상대 패를 보며 컴퓨터와 붙는 **포커 대결**, 윗줄 다섯 칸을 이어 붙인 경주로에서 말 다섯 마리가 달리는 **경마**(단승·복승·쌍승·삼복승). 기록과 코인은 저장돼요.
+위 10칸이 게임판이 돼요. **두더지 잡기**(30초, 황금 +3 · 폭탄 -3), 켜진 순서를 따라 누르는 **순서 기억**, 어항 친구들로 하는 **짝 맞추기**, STOP으로 릴을 멈추는 **슬롯머신**, 히트·스탠드·더블이 되는 **블랙잭**, 상대 패를 보며 컴퓨터와 붙는 **포커 대결**, 윗줄 다섯 칸을 이어 붙인 경주로에서 말 다섯 마리가 달리는 **경마**(단승·복승·쌍승·삼복승), 주사위를 굴려 AI 회사를 인수하고 API 사용료를 받는 보드게임 **AI 스타트업 타이쿤**(나 + 컴퓨터 2명). 기록과 코인은 저장돼요.
 
 <sub>→ [가이드: 게임](docs/GUIDE.md#47-게임-7페이지)</sub>
 
@@ -214,7 +223,7 @@ flowchart LR
 
 > ⚠️ Codex 한도 조회는 **공식 문서가 없는 내부 API**를 씁니다. 언제든 바뀌거나 막힐 수 있으니, 각 서비스 약관을 확인하고 본인 책임 아래 사용하세요.
 
-agy는 SSH로 공식 CLI의 읽기 전용 명령 `agy -p /usage --output-format json`을 실행해요(CLI 1.1.11 이상). 자세한 조건은 [Antigravity 한도 안내](docs/ANTIGRAVITY.md)를 보세요.
+agy는 SSH로 공식 CLI의 읽기 전용 명령 `agy -p /usage --output-format json`을 실행해요(CLI 1.1.11 이상). 로그인이 자꾸 풀리면 agy 컴퓨터에 수집기를 한 번 설치하세요: `.venv/bin/python remote_agy.py --install`. 자세한 조건은 [Antigravity 한도 안내](docs/ANTIGRAVITY.md)를 보세요.
 
 ## 🗺 로드맵
 

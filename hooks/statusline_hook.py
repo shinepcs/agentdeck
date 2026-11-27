@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 import time
+
+if __name__ == '__main__':
+    from statusline_tee import save
+else:
+    from hooks.statusline_tee import save
 
 
 def capture(data: dict, path: Path | None = None) -> None:
@@ -17,11 +21,8 @@ def capture(data: dict, path: Path | None = None) -> None:
         for key in ('five_hour', 'seven_day')
     ):
         return  # The first render before an API response must not erase the last quota.
-    path = path or Path.home() / '.cache/d200/claude_status.json'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f'{path.name}.{os.getpid()}')
-    temp.write_text(json.dumps({'rate_limits': limits, 'updated_at': time.time()}), encoding='utf-8')
-    os.replace(temp, path)
+    data = json.dumps({'rate_limits': limits, 'updated_at': time.time()}).encode('utf-8')
+    save(data, str(path) if path is not None else None)
 
 
 def main() -> int:

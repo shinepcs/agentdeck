@@ -16,7 +16,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from clock import EMOJI_FONT, _Draw, _kr, _sf
+import platform_compat
+from clock import _Draw, _kr, _sf
 from config import CFG
 from i18n import t, tr
 
@@ -161,6 +162,7 @@ def version_text() -> str:
 
 
 # ---------- 홈 (바로가기) ----------
+EMOJI_FONT = platform_compat.font_file("emoji")[0]  # macOS Apple Color Emoji, Windows Segoe UI Emoji
 
 
 @lru_cache(maxsize=32)

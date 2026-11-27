@@ -37,9 +37,14 @@
 
 ## 🛒 必要なもの
 
-- **Ulanzi Stream Controller D200**：[AliExpress の検索結果](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html)から、**最安値の店でも好きな販売店でも**お選びください。[Ulanzi 公式ストア](https://www.ulanzi.com/products/stream-deck-d200)もあります。
-  - ⚠️ 商品が本当に **D200** かどうか確認してください。名前の似た **D200X**（ノブ付き）や **D200H** は別モデルで、動作確認していません。
+- **Ulanzi Stream Controller D200**：[AliExpress の Ulanzi 公式ストア](https://s.click.aliexpress.com/e/_c30mEPxl)（アフィリエイトリンク¹）で買うか、[AliExpress の検索結果](https://www.aliexpress.com/w/wholesale-ulanzi-d200.html)から**最安値の店でも好きな販売店でも**お選びください。[Ulanzi 公式サイト](https://www.ulanzi.com/products/stream-deck-d200)もあります。
+  - ¹ アフィリエイトリンクです。このリンクから購入すると agentdeck を作っている Coldbyte に少額の手数料が入ります。価格は変わりません。
+  - ⚠️ 商品が本当に **D200** かどうか確認してください。名前の似た **D200X**（ノブ付き）は別モデルで、動作確認していません。
+  - **D200H** も使えます。`config.json` に `"device": {"model": "d200h"}` を追加してください（ワイドタイルのサイズと入力の違いを合わせます）。
+- **Elgato Stream Deck MK.2 / XL**（実験的な対応。実機でのフィードバック歓迎）。`pip install -r requirements-elgato.txt` でインストールすると自動検出されます。手動で選ぶ場合は `"device": {"driver": "elgato"}` を設定してください。右側のワイドタイルはキー 13 と 14 に分けて表示します。
+- **Mirabox StreamDock (293 · 293V3 · 293S · 293SV3) / Ajazz AKP153**（実験的な対応。実機でのフィードバック歓迎）。追加パッケージなしで自動検出されます。手動で選ぶ場合は `"device": {"driver": "mirabox", "model": "293s"}` のようにモデルを指定してください。画像の向きとキーの順番は `scripts/probe_mirabox.py` で確認できます。
 - macOS（Apple Silicon）、Python 3.11+
+  - **Windows 10/11** でも動きます → [Guide: Using it on Windows](docs/GUIDE.en.md#2-5-using-it-on-windows)
 
 ## 🧩 機能
 
@@ -75,7 +80,7 @@ Claude・Codex・agy の **5時間枠と週間枠の残量**（オプション�
 <td valign="top">
 
 ### ワークツリー
-git worktree を **停滞・マージ可能・古い・アクティブ** に分類します。2回長押しで、マージ済みのワークツリーを削除したり、リードエージェントに整理を頼んだりできます。
+git worktree を **停滞・マージ可能・古い・アクティブ** に分類します。2回押すと、マージ済みのワークツリーを削除したり、リードエージェントに整理を頼んだりできます。
 
 <sub>→ [ガイド：ワークツリー](docs/GUIDE.en.md#43-worktrees)</sub>
 
@@ -99,6 +104,8 @@ git worktree を **停滞・マージ可能・古い・アクティブ** に分�
 ### 5 · ポモドーロ
 10個のセルが**最後のセルから順に**減っていきます。時間になると点滅し、macOS の通知を送ります。
 
+**プレゼンモード**（ホーム → 発表）：スライド ◀ ▶（Keynote・PowerPoint・PDF・Google スライド）、目標時間タイマー（残り5分で黄、超過で赤）、画面ブラックアウト、講義録音 → [agentnote](https://github.com/jakeparkcolde/agentnote) で講義ノート、★重要・Q質問の時点マーク、デモのショートカット（`config.json` の `presentation.demos`）。初回はアクセシビリティとマイクの許可を求められます。
+
 <sub>→ [ガイド：ポモドーロ](docs/GUIDE.en.md#45-pomodoro-page-5)</sub>
 
 </td>
@@ -119,7 +126,7 @@ git worktree を **停滞・マージ可能・古い・アクティブ** に分�
 <td valign="top">
 
 ### 7 · ゲーム
-上段の10キーがゲーム盤になります。**モグラたたき**（30秒、金色 +3、爆弾 −3）、**記憶ゲーム**（キーが光った順番を再現）、水族館の仲間たちとの**神経衰弱**、リールを自分で止める**スロット**、ヒット・スタンド・ダブルができる**ブラックジャック**、コンピューターと対戦する**ポーカー対決**、そして上段5キーで作ったトラックを走る**競馬**（単勝・馬連・馬単・3連複）。スコアとコインは保存されます。
+上段の10キーがゲーム盤になります。**モグラたたき**（30秒、金色 +3、爆弾 −3）、**記憶ゲーム**（キーが光った順番を再現）、水族館の仲間たちとの**神経衰弱**、リールを自分で止める**スロット**、ヒット・スタンド・ダブルができる**ブラックジャック**、コンピューターと対戦する**ポーカー対決**、上段5キーで作ったトラックを走る**競馬**（単勝・馬連・馬単・3連複）、そしてサイコロを振って AI 企業を買収し API 利用料を受け取るボードゲーム **AI スタートアップ・タイクーン**（自分 + コンピューター2人）。スコアとコインは保存されます。
 
 <sub>→ [ガイド：ゲーム](docs/GUIDE.en.md#47-games-page-7)</sub>
 
@@ -185,7 +192,7 @@ flowchart LR
 
 > ⚠️ Codex の取得には**非公開の内部エンドポイント**を使っています。いつ変更・停止されてもおかしくありません。サービスの利用規約を確認のうえ、自己責任でご利用ください。
 
-agy は公式の読み取り専用 CLI コマンド `agy -p /usage --output-format json` を SSH 経由で実行します（CLI 1.1.11+）。要件は [Antigravity の使用枠](docs/ANTIGRAVITY.md) をご覧ください。
+agy は公式の読み取り専用 CLI コマンド `agy -p /usage --output-format json` を SSH 経由で実行します（CLI 1.1.11+）。ログインが頻繁に切れる場合は、agy のコンピューターに収集ジョブを一度インストールしてください: `.venv/bin/python remote_agy.py --install`。要件は [Antigravity の使用枠](docs/ANTIGRAVITY.md) をご覧ください。
 
 ## 🗺 ロードマップ
 
