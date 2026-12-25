@@ -24,8 +24,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
-import subprocess
 import sys
 import time
 
@@ -146,6 +144,8 @@ def _win_lineage(window_pids=_win_window_pids, start: int = 0) -> tuple[int, str
 def _ps(pid: int, field: str) -> str:
     if IS_WINDOWS:
         return ""  # Windows 에는 ps 가 없다 (Git Bash 의 ps 는 옵션이 다름)
+    import subprocess
+
     try:
         return subprocess.run(["ps", "-o", f"{field}=", "-p", str(pid)], capture_output=True, text=True,
                               timeout=2).stdout.strip()
@@ -155,6 +155,8 @@ def _ps(pid: int, field: str) -> str:
 
 def _project(cwd: str) -> str:
     """git 저장소 최상위 폴더 이름 (없으면 현재 폴더 이름)."""
+    import subprocess
+
     try:
         top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                              timeout=2).stdout.strip()
@@ -210,6 +212,8 @@ def _replace(tmp: str, path: str) -> None:
 
 
 def _base(agent: str, session: str, cwd: str) -> dict:
+    import socket
+
     if IS_WINDOWS:
         return _base_windows(agent, session, cwd)
     ppid = os.getppid()  # 훅을 띄운 에이전트 프로세스
@@ -232,6 +236,8 @@ def _base(agent: str, session: str, cwd: str) -> dict:
 
 
 def _base_windows(agent: str, session: str, cwd: str) -> dict:
+    import socket
+
     try:
         pid, name, app_pid, app = _win_lineage()
     except Exception:
@@ -256,6 +262,26 @@ def _base_windows(agent: str, session: str, cwd: str) -> dict:
         "top": True,  # Windows 에선 명령줄을 읽지 않으므로 비대화형 실행을 가려내지 않는다
         "updated": time.time(),
     }
+
+
+# 도구 호출마다 두 번씩 불리는 이벤트. 에이전트가 이 훅이 끝나기를 기다린다
+TOOL_EVENTS = {"PreToolUse", "PostToolUse", "PostToolUseFailure"}
+
+
+def _known(rec_id: str, cwd: str) -> dict | None:
+    """이미 기록한 세션이면 바뀌는 값만 돌려준다 (나머지는 _write 가 기존 기록에서 이어받는다).
+
+    창·프로젝트 찾기(프로세스 목록 훑기, git 실행)를 건너뛴다. 세션을 다시 열어 pid 나 창이 바뀐 경우는
+    SessionStart · UserPromptSubmit 이 전체를 새로 기록한다. 폴더가 바뀌었거나 기록이 없으면 None.
+    """
+    try:
+        with open(os.path.join(DIR, rec_id.replace("/", "_") + ".json")) as fp:
+            old = json.load(fp)
+    except (OSError, ValueError):
+        return None
+    if not old.get("pid") or old.get("cwd") != cwd:
+        return None
+    return {"id": rec_id, "updated": time.time()}
 
 
 def _codex_has_rollout(thread_id: str) -> bool:
@@ -288,7 +314,9 @@ def claude() -> None:
         status = "blocked"
     if not status:
         return
-    rec = _base("claude-code", session, d.get("cwd") or os.getcwd())
+    cwd = d.get("cwd") or os.getcwd()
+    rec = _known(f"claude-code-{session}", cwd) if ev in TOOL_EVENTS else None
+    rec = rec or _base("claude-code", session, cwd)
     rec.update(status=status, event=ev)
     _write(rec)
 
@@ -312,6 +340,8 @@ def codex(argv: list[str]) -> None:
         rec.update(status="done", event="agent-turn-complete")
         _write(rec)
     if forward[:-1]:  # 기존 연동(예: Computer Use) 그대로 실행
+        import subprocess
+
         try:
             subprocess.Popen(forward, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
