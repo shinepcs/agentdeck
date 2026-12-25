@@ -106,13 +106,12 @@ copy config.example.json config.json
 
 | To do this | Run |
 |---|---|
-| Install agent hooks + the Claude quota statusline | `.venv\Scripts\python scripts\install-hooks.py --codex --statusline` |
+| Install agent hooks | `.venv\Scripts\python scripts\install-hooks.py --codex` |
 | Start automatically at logon (Task Scheduler) | `.\scripts\install-task.ps1 -Start` |
 | Remove autostart | `.\scripts\install-task.ps1 -Uninstall` |
 | Watch the log | `Get-Content $HOME\.cache\d200\dashboard.log -Wait` |
 
 - **Hooks:** on Windows they are registered without a shell (`command` + `args`). Without Git Bash, Claude Code runs hooks through PowerShell, where a one-line quoted command can break.
-- **Claude quota:** bash may be missing, so the Python version `hooks/statusline_tee.py` is used instead of `statusline-tee.sh`. An existing statusline is left unchanged.
 - **Autostart:** registered as a logon task, not a service (services run in a session that cannot open USB devices). It runs without a window and restarts a minute after a crash.
 
 What differs on Windows:
@@ -164,33 +163,21 @@ What differs on Windows:
 <img src="images/page1-summary.en.png" width="560">
 
 **What it shows**
-- Remaining quota for **Claude, Codex and agy**, both the 5-hour and weekly windows. The big number is whichever is **tighter**.
+- Remaining quota for **Codex and agy**, both the 5-hour and weekly windows. The big number is whichever is **tighter**.
 - **Pace** tells you whether you're spending faster than time passes. If you've used 50% of the weekly quota but only 30% of the week has gone by, you're "too fast".
 - **Best now** recommends the LLM with the most room.
 - **Page 2** shows the same data as a grid: columns are LLMs, top row 5-hour, bottom row weekly. If enabled, [Flow · Higgsfield credits](#410-flow--higgsfield-credits-optional) follow in the next columns.
-- **Services you don't use are hidden.** If there is no Codex folder (`~/.codex`) or no `agy` setting, that column is dropped and the rest shift left, so a Claude-only setup doesn't look empty.
+- **Services you don't use are hidden.** If there is no Codex folder (`~/.codex`) or no `agy` setting, that column is dropped and the rest shift left.
 
 **How to enable**
 
 | LLM | Setup |
 |---|---|
-| **Claude** | Put the wrapper in front of the Claude Code status line (see below). |
 | **Codex** | Automatic if you're logged in to Codex CLI (`~/.codex/auth.json`). |
 | **agy** | Set the machine that runs agy under `agy` in `config.json`. |
 
-**Claude example** (`~/.claude/settings.json`)
-
-```jsonc
-// If you already had a status-line command, append it after the wrapper
-"statusLine": {
-  "type": "command",
-  "command": "/Users/me/agentdeck/statusline-tee.sh your-original-command"
-}
-// No status line before? The wrapper alone is fine
-"statusLine": {"type": "command", "command": "/Users/me/agentdeck/statusline-tee.sh"}
-```
-
-> Claude numbers refresh only while you use Claude Code; otherwise the last value stays.
+> Claude usage and quota are not supported. To remove a status-line wrapper installed by an older version, run `scripts/install-hooks.py` again or with `--uninstall`.
+>
 > ⚠️ The Codex lookup uses undocumented internal endpoints and may change at any time.
 
 agy runs the official read-only CLI command over SSH. The remote computer needs **agy CLI 1.1.11+ installed and signed in**; on failure the quota shows as unavailable. See [Antigravity quota](ANTIGRAVITY.md) for requirements.
@@ -443,7 +430,6 @@ Everything lives in `config.json`. **Anything you leave out is turned off.** Res
 | No agents show up (hooks) | Only sessions **started after installing** appear. Check that files appear in `~/.cache/d200/agents` |
 | Another Mac shows "OFF" | Make sure `ssh host echo ok` works without a password |
 | Emptying Trash on this Mac asks for permission | Allow "control Finder" once |
-| Claude quota shows "-" | Check the status-line wrapper and use Claude Code once |
 
 ## 7. Uninstall
 
@@ -453,4 +439,4 @@ rm ~/Library/LaunchAgents/com.agentdeck.dashboard.plist
 python3 scripts/install-hooks.py --uninstall   # if you installed hooks
 ```
 
-Restore your Claude status-line setting and delete the folder. The device works with Ulanzi Studio again right away.
+Then delete the folder. The device works with Ulanzi Studio again right away.

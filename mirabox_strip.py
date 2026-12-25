@@ -53,18 +53,16 @@ def render_side_strip(studio: StudioState, llms: list[LLM], now: datetime | None
         draw.text((48, y), content, font=status_font, fill=fg, anchor='mm')
 
     providers = {m.name.upper(): m for m in llms}
-    # shortcut: the narrow always-visible strip shows Claude/Codex; other providers remain on the quota page.
-    for index, (name, color, header_bg) in enumerate((('CLAUDE', '#efae91', '#281c18'),
-                                                     ('CODEX', '#8fe2c0', '#14271f'))):
-        y = 192 + index * 48
-        model = providers.get(name)
-        draw.rectangle((0, y, 95, y + 13), fill=header_bg)
-        text(48, y + 5, name, 20, color=color, bg=header_bg, anchor='mm')
-        if model is None or model.login:
-            text(48, y + 23, t('로그인', 'LOGIN') if model and model.login else t('조회 중', 'LOADING'),
-                 color='#ffcc66' if model else '#bacde0', anchor='mm')
-            text(48, y + 39, t('필요', 'NEEDED') if model and model.login else '—', anchor='mm')
-            continue
+    # shortcut: the narrow always-visible strip shows Codex; other providers remain on the quota page.
+    name, color, header_bg, y = 'CODEX', '#8fe2c0', '#14271f', 216
+    model = providers.get(name)
+    draw.rectangle((0, y, 95, y + 13), fill=header_bg)
+    text(48, y + 5, name, 20, color=color, bg=header_bg, anchor='mm')
+    if model is None or model.login:
+        text(48, y + 23, t('로그인', 'LOGIN') if model and model.login else t('조회 중', 'LOADING'),
+             color='#ffcc66' if model else '#bacde0', anchor='mm')
+        text(48, y + 39, t('필요', 'NEEDED') if model and model.login else '—', anchor='mm')
+    else:
         for row, (label, limit) in enumerate((('5H', model.five), ('7D', model.week))):
             top = y + 14 + row * 17
             remaining = limit.remaining if limit else None

@@ -42,7 +42,6 @@ _machines.EXTERNAL_DRIVES = [("My Book", "Studio"), ("Backup", "Mini 2")]
 # ---------- 가짜 데이터 ----------
 def mock_llms() -> list[LLM]:
     return [
-        LLM("CLAUDE", "#d97757", five=Limit(0.72, NOW + timedelta(hours=2), H5), week=Limit(0.48, NOW + timedelta(days=4), WEEK)),
         LLM("CODEX", "#10a37f", week=Limit(0.86, NOW + timedelta(days=6), WEEK)),
         LLM("AGY", "#7aa2f7", five=Limit(1.0, NOW + H5, H5), week=Limit(0.93, NOW + timedelta(days=5), WEEK)),
     ]

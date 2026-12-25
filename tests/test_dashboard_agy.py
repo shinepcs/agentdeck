@@ -19,18 +19,16 @@ class DashboardQuotaTests(unittest.TestCase):
     def setUpClass(cls):
         import dashboard
         import pages
-        from usage import ClaudeUsage, CodexUsage
+        from usage import CodexUsage
         cls.dashboard = dashboard
         cls.pages = pages
-        cls.claude_type = ClaudeUsage
         cls.codex_type = CodexUsage
 
     def collect(self, buckets):
-        # 설정과 상관없이 Claude·Codex·AGY 세 열이 다 나오게 (AGY 호스트 지정, ~/.codex 있음)
+        # 설정과 상관없이 Codex·AGY 두 열이 다 나오게 (AGY 호스트 지정, ~/.codex 있음)
         with patch.object(self.dashboard, "AGY_HOST", "test-host"), \
              patch.object(self.dashboard.Path, "exists", return_value=True), \
              patch.object(self.dashboard, "agy_quota", return_value=buckets), \
-             patch.object(self.dashboard, "claude_usage", return_value=self.claude_type()), \
              patch.object(self.dashboard, "codex_live", return_value=self.codex_type()), \
              ThreadPoolExecutor(max_workers=2) as pool:
             return self.dashboard.collect_llms(pool)
@@ -38,14 +36,14 @@ class DashboardQuotaTests(unittest.TestCase):
     def test_fixture_reaches_dashboard_showing_tightest_group(self):
         payload = json.loads((Path(__file__).parent / "fixtures/agy_quota.json").read_text())
         llms = self.collect(remote_agy.parse_quota(payload))
-        agy = llms[2]
-        self.assertEqual(agy.name, "AGY")
+        self.assertEqual([m.name for m in llms], ["CODEX", "AGY"])  # Claude 한도는 지원하지 않는다
+        agy = llms[1]
         # 모델 그룹이 여럿이면 창마다 가장 빠듯한 그룹(여기서는 A 의 5h = 0)을 보여준다
         self.assertEqual(agy.five.remaining, 0.0)
         self.assertEqual(agy.week.remaining, .75)
         self.assertEqual(agy.week.reset.isoformat(), "2030-01-07T12:00:00+00:00")
         grid = self.pages.page_grid(llms, datetime(2030, 1, 1, tzinfo=timezone.utc))
-        self.assertEqual((grid[2].title, grid[7].title), ("0%", "75%"))
+        self.assertEqual((grid[1].title, grid[6].title), ("0%", "75%"))
 
     def test_exhausted_quota_remains_zero_in_summary_and_grid(self):
         payload = {"status": "SUCCESS", "command": {"data": {"groups": [
@@ -54,30 +52,30 @@ class DashboardQuotaTests(unittest.TestCase):
                 {"window": "weekly", "remaining_fraction": .75}]}]}}}
         llms = self.collect(remote_agy.parse_quota(payload))
         grid = self.pages.page_grid(llms, datetime.now(timezone.utc))
-        self.assertEqual(grid[2].title, "0%")
-        self.assertEqual(grid[2].ratio, 0)
-        self.assertEqual(self.pages.llm_tile(llms[2]).title, "0%")
+        self.assertEqual(grid[1].title, "0%")
+        self.assertEqual(grid[1].ratio, 0)
+        self.assertEqual(self.pages.llm_tile(llms[1]).title, "0%")
 
     def test_unavailable_quota_displays_placeholder_instead_of_zero(self):
         llms = self.collect(None)
-        self.assertIsNone(llms[2].five)
-        self.assertIsNone(llms[2].week)
+        self.assertIsNone(llms[1].five)
+        self.assertIsNone(llms[1].week)
         grid = self.pages.page_grid(llms, datetime.now(timezone.utc))
-        for index in (2, 7):
+        for index in (1, 6):
             self.assertEqual(grid[index].title, "-")
             self.assertIsNone(grid[index].ratio)
-        self.assertEqual(self.pages.llm_tile(llms[2]).title, "-")
+        self.assertEqual(self.pages.llm_tile(llms[1]).title, "-")
 
     def test_login_needed_shows_login_tiles(self):
         with patch.object(self.dashboard.remote_agy, "login_needed", True):
             llms = self.collect(None)
-        self.assertTrue(llms[2].login)
+        self.assertTrue(llms[1].login)
         now = datetime(2029, 12, 31, tzinfo=timezone.utc)
-        self.assertEqual(self.pages.llm_tile(llms[2]).title, "로그인")
+        self.assertEqual(self.pages.llm_tile(llms[1]).title, "로그인")
         grid = self.pages.page_grid(llms, now)
-        self.assertEqual((grid[2].title, grid[7].sub), ("로그인", "길게: 로그인"))
+        self.assertEqual((grid[1].title, grid[6].sub), ("로그인", "길게: 로그인"))
         with patch.object(self.dashboard.remote_agy, "login_needed", False):
-            self.assertFalse(self.collect(None)[2].login)
+            self.assertFalse(self.collect(None)[1].login)
 
     def test_two_weekly_groups_show_separate_bars_and_recommend_primary(self):
         from io import BytesIO
@@ -97,7 +95,7 @@ class DashboardQuotaTests(unittest.TestCase):
         ]}}}
         now = datetime(2030, 1, 1, tzinfo=timezone.utc)
         llms = self.collect(remote_agy.parse_quota(payload))
-        agy = llms[2]
+        agy = llms[1]
         self.assertEqual((agy.week.remaining, agy.five.remaining), (.83, .86))
         self.assertEqual(agy.bars, [
             ("5H", .86, self.pages.GREEN, "86%"),
@@ -110,7 +108,7 @@ class DashboardQuotaTests(unittest.TestCase):
             self.assertEqual((icon.format, icon.size), ("PNG", (ICON, ICON)))
             icon.verify()
 
-        week = self.pages.page_grid(llms, now)[7]
+        week = self.pages.page_grid(llms, now)[6]
         self.assertEqual((week.header, week.title), ("AGY 주간", "83%"))
         self.assertIn("3P 0%", week.sub)
         recommendation = self.pages.page_summary(llms, StudioState(False, []), now)[3]
@@ -125,7 +123,7 @@ class DashboardQuotaTests(unittest.TestCase):
             remote_agy.Bucket("GPT Models", "weekly", .2, None),
             remote_agy.Bucket("GPT Models", "5h", .3, None),
         ]
-        agy = self.collect(buckets)[2]
+        agy = self.collect(buckets)[1]
         self.assertEqual((agy.week.remaining, agy.five.remaining), (.83, .3))
         self.assertEqual([bar[0] for bar in agy.bars], ["5H", "GEM", "3P"])
         self.assertEqual(agy.week_note, "3P 20%")

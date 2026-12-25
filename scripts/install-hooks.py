@@ -5,7 +5,6 @@
   python3 scripts/install-hooks.py --codex    # + Codex notify 연결 (기존 notify 는 이어서 실행되도록 감쌈)
   python3 scripts/install-hooks.py --uninstall
   python3 scripts/install-hooks.py --settings /tmp/x.json   # 다른 설정 파일에 (시험용)
-  python3 scripts/install-hooks.py --statusline-only        # Claude 한도 statusline 만 설치 (훅은 그대로)
 
 기존 훅은 건드리지 않고 우리 항목만 추가/제거한다. 바꾸기 전에 .bak-agentdeck 백업을 만든다.
 
@@ -66,24 +65,30 @@ def is_ours(entry: dict) -> bool:
                for h in entry.get("hooks", []))
 
 
-def unwrap_legacy_statusline(current: dict | None) -> dict | None:
-    command = (current or {}).get("command") or ""
+def drop_statusline(current: dict | None) -> dict | None:
+    """예전 버전이 넣은 Claude 한도 수집용 statusLine 을 걷어 내고 원래 설정(없으면 None)을 돌려준다."""
+    command = ((current or {}).get("command") or "").strip()
     if "statusline_hook.py" in command:
         try:
             return json.loads(base64.b64decode(command.rsplit(" ", 1)[-1], validate=True))
         except ValueError:
-            pass
+            return None  # 이어서 실행할 원래 명령이 없다
+    if command.rstrip("\"'").endswith(("statusline_tee.py", "statusline-tee.sh")):
+        return None
+    if "statusline_tee.py" in command or "statusline-tee.sh" in command:  # 뒤에 다른 명령을 직접 이어 붙인 것
+        print(t("statusLine 에서 agentdeck 래퍼 부분을 직접 지워 주세요:", "Remove the agentdeck wrapper from statusLine by hand:"),
+              command)
     return current
 
 
 def claude(install: bool) -> None:
     data = json.loads(Path(CLAUDE_SETTINGS).read_text(encoding="utf-8")) if os.path.exists(CLAUDE_SETTINGS) else {}
-    if not install:
-        previous = unwrap_legacy_statusline(data.get("statusLine"))
-        if previous is not None:
+    if "statusLine" in data:
+        previous = drop_statusline(data["statusLine"])
+        if previous:
             data["statusLine"] = previous
         else:
-            data.pop("statusLine", None)
+            data.pop("statusLine")
     hooks = data.setdefault("hooks", {})
     for ev, matcher in EVENTS.items():
         arr = [e for e in hooks.get(ev, []) if not is_ours(e)]  # 우리 것 제거 (재설치 시 중복 방지)
@@ -103,57 +108,6 @@ def claude(install: bool) -> None:
     with open(CLAUDE_SETTINGS, "w", encoding="utf-8") as fp:
         json.dump(data, fp, indent=2, ensure_ascii=False)
     print(t("설치" if install else "제거", "Installed" if install else "Removed"), t("Claude Code 훅:", "Claude Code hooks:"), CLAUDE_SETTINGS)
-
-
-def statusline_command() -> str:
-    """Claude 한도 스냅샷을 남기는 statusline 명령.
-
-    macOS · Linux: statusline-tee.sh. Windows: hooks/statusline_tee.py (bash 가 없을 수 있음).
-    Windows 의 statusLine 은 Git Bash 가 있으면 bash, 없으면 PowerShell 로 돈다. 두 셸 모두에서 따옴표 없이
-    돌도록 공백 없는 경로(저장소의 .venv Python)를 우선 쓴다.
-    """
-    if not platform_compat.IS_WINDOWS:
-        return f'"{os.path.join(ROOT, "statusline-tee.sh")}"'
-    script = os.path.join(ROOT, "hooks", "statusline_tee.py").replace("\\", "/")
-    venv_py = os.path.join(ROOT, ".venv", "Scripts", "python.exe").replace("\\", "/")
-    py = venv_py if os.path.exists(venv_py) else PY[0]
-    if " " in py or " " in script:  # 공백이 있으면 PowerShell 호출 연산자로 (Git Bash 가 없을 때만 맞음)
-        return f'& "{py}" "{script}"'
-    return f"{py} {script}"
-
-
-def is_ours_statusline(sl: dict | None) -> bool:
-    cmd = (sl or {}).get("command") or ""
-    return "statusline_tee.py" in cmd or "statusline-tee.sh" in cmd
-
-
-def statusline(install: bool) -> None:
-    data = json.loads(Path(CLAUDE_SETTINGS).read_text(encoding="utf-8")) if os.path.exists(CLAUDE_SETTINGS) else {}
-    current = data.get("statusLine")
-    if install:
-        if current and not is_ours_statusline(current):
-            # 이미 다른 statusline 이 있으면 덮어쓰지 않는다 (그 명령을 래퍼 뒤에 붙이는 건 직접: 가이드 참고)
-            print(t("이미 다른 statusLine 이 있어 바꾸지 않았어요:", "Another statusLine exists; left unchanged:"),
-                  current.get("command"))
-            return
-        new = {"type": "command", "command": statusline_command()}
-    else:  # 우리가 설치한 그대로일 때만 지운다 (기존 statusline 을 뒤에 이어 붙여 직접 고친 것은 그대로 둔다)
-        new = None if (current or {}).get("command") == statusline_command() else unwrap_legacy_statusline(current)
-        if new and is_ours_statusline(new):
-            print(t("직접 고친 statusLine 이라 그대로 뒀어요:", "Customized statusLine left unchanged:"), new.get("command"))
-    if new == current:
-        print(t("변경 없음", "No change"), "statusLine:", CLAUDE_SETTINGS)
-        return
-    if new:
-        data["statusLine"] = new
-    else:
-        data.pop("statusLine", None)
-    backup(CLAUDE_SETTINGS)
-    os.makedirs(os.path.dirname(CLAUDE_SETTINGS), exist_ok=True)
-    with open(CLAUDE_SETTINGS, "w", encoding="utf-8") as fp:
-        json.dump(data, fp, indent=2, ensure_ascii=False)
-    print(t("설치" if install else "제거", "Installed" if install else "Removed"), "statusLine:",
-          new["command"] if new else "-")
 
 
 def codex(install: bool) -> None:
@@ -188,11 +142,6 @@ def codex(install: bool) -> None:
 
 if __name__ == "__main__":
     uninstall = "--uninstall" in sys.argv
-    if "--statusline-only" in sys.argv:  # Claude 한도 statusline 만 (훅은 그대로)
-        statusline(not uninstall)
-        sys.exit(0)
     claude(not uninstall)
-    if "--statusline" in sys.argv:  # statusline 은 요청할 때만 (--uninstall 만으로는 건드리지 않는다)
-        statusline(not uninstall)
     if "--codex" in sys.argv or uninstall:
         codex(not uninstall)

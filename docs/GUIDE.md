@@ -106,13 +106,12 @@ copy config.example.json config.json
 
 | 하고 싶은 일 | 명령 |
 |---|---|
-| 에이전트 훅 + Claude 한도 statusline 설치 | `.venv\Scripts\python scripts\install-hooks.py --codex --statusline` |
+| 에이전트 훅 설치 | `.venv\Scripts\python scripts\install-hooks.py --codex` |
 | 로그온할 때 자동 실행 (작업 스케줄러) | `.\scripts\install-task.ps1 -Start` |
 | 자동 실행 제거 | `.\scripts\install-task.ps1 -Uninstall` |
 | 로그 보기 | `Get-Content $HOME\.cache\d200\dashboard.log -Wait` |
 
 - **훅:** Windows에서는 셸을 거치지 않는 형식(`command` + `args`)으로 등록해요. Git Bash가 없으면 Claude Code가 훅을 PowerShell로 돌리는데, 한 줄 명령은 따옴표 때문에 깨질 수 있어서예요.
-- **Claude 한도:** bash가 없을 수 있어서 `statusline-tee.sh` 대신 Python 판 `hooks/statusline_tee.py`를 써요. 이미 다른 statusline이 있으면 바꾸지 않아요.
 - **자동 실행:** 서비스가 아니라 로그온 작업으로 등록해요 (서비스는 USB 장치를 열 수 없는 세션에서 돌아요). 창 없이 돌고, 죽으면 1분 뒤 다시 켜져요.
 
 Windows에서 달라지는 점:
@@ -164,33 +163,21 @@ Windows에서 달라지는 점:
 <img src="images/page1-summary.png" width="560">
 
 **무엇을 보여주나요?**
-- **Claude · Codex · agy**의 남은 한도를 5시간 기준과 주간 기준으로 보여줘요. 큰 숫자는 둘 중 **더 빠듯한 쪽**이에요.
+- **Codex · agy**의 남은 한도를 5시간 기준과 주간 기준으로 보여줘요. 큰 숫자는 둘 중 **더 빠듯한 쪽**이에요.
 - **페이스**: 한도를 시간보다 빨리 쓰고 있는지 알려줘요. 예를 들어 주간 한도의 50%를 썼는데 일주일 중 30%밖에 안 지났다면 "과속"이에요.
 - **지금 쓰기 좋은**: 가장 여유 있는 LLM을 추천해요.
 - **2페이지**는 같은 정보를 표처럼 보여줘요. 열은 LLM, 윗줄은 5시간, 아랫줄은 주간이에요. 켜 두면 그 뒤 열에 [Flow · Higgsfield 크레딧](#410-flow--higgsfield-크레딧-선택)도 나와요.
-- **안 쓰는 서비스는 칸이 빠져요.** Codex 폴더(`~/.codex`)가 없거나 `agy` 설정이 없으면 그 열을 빼고 앞으로 당겨요. Claude만 써도 화면이 비어 보이지 않아요.
+- **안 쓰는 서비스는 칸이 빠져요.** Codex 폴더(`~/.codex`)가 없거나 `agy` 설정이 없으면 그 열을 빼고 앞으로 당겨요.
 
 **켜는 방법**
 
 | LLM | 설정 |
 |---|---|
-| **Claude** | Claude Code 상태줄에 래퍼를 끼워야 해요. 아래 예시를 보세요. |
 | **Codex** | Codex CLI에 로그인돼 있으면 자동이에요(`~/.codex/auth.json`). |
 | **agy** | `config.json`의 `agy`에 agy를 쓰는 컴퓨터를 적어요. |
 
-**Claude 설정 예시** (`~/.claude/settings.json`)
-
-```jsonc
-// 원래 상태줄 명령이 있었다면 뒤에 그대로 붙이세요
-"statusLine": {
-  "type": "command",
-  "command": "/Users/나/agentdeck/statusline-tee.sh 원래명령"
-}
-// 상태줄을 안 쓰고 있었다면 래퍼만 넣으면 돼요
-"statusLine": {"type": "command", "command": "/Users/나/agentdeck/statusline-tee.sh"}
-```
-
-> Claude 값은 Claude Code를 쓰는 동안에만 갱신돼요. 한동안 안 쓰면 마지막 값이 그대로 보여요.
+> Claude 사용량·한도 조회는 지원하지 않아요. 예전에 설치한 상태줄 래퍼는 `scripts/install-hooks.py`를 다시 실행하거나 `--uninstall`로 걷어 낼 수 있어요.
+>
 > ⚠️ Codex 조회는 공식 문서가 없는 내부 API를 써요. 언제든 바뀔 수 있습니다.
 
 agy는 SSH로 공식 CLI의 읽기 전용 명령을 실행해요. 원격 컴퓨터에 **agy CLI 1.1.11 이상이 설치·로그인**돼 있어야 하고, 실패하면 한도를 "없음"으로 표시해요. 자세한 조건은 [Antigravity 한도 안내](ANTIGRAVITY.md)를 보세요.
@@ -448,7 +435,6 @@ Google Flow와 Higgsfield는 남은 크레딧을 **웹 화면에서만** 보여�
 | 에이전트가 안 보여요 (훅 방식) | 훅을 설치한 뒤 **새로 시작한 세션**부터 보여요. `ls ~/.cache/d200/agents`에 파일이 생기는지 확인하세요 |
 | 다른 맥 칸이 "OFF"예요 | `ssh 주소 echo ok`가 비밀번호 없이 되는지 확인하세요 |
 | 맥북 휴지통 비우기를 누르면 권한을 물어요 | 처음 한 번 "Finder 제어 허용"을 눌러주세요 |
-| Claude 한도가 "-"예요 | 상태줄 래퍼 설정을 확인하고 Claude Code를 한 번 사용하세요 |
 
 ## 7. 제거하기
 
@@ -458,4 +444,4 @@ rm ~/Library/LaunchAgents/com.agentdeck.dashboard.plist
 python3 scripts/install-hooks.py --uninstall   # 훅을 설치했다면
 ```
 
-Claude 상태줄 설정은 원래대로 되돌리고, 폴더를 지우면 끝이에요. 장치는 Ulanzi Studio로 바로 다시 쓸 수 있어요.
+폴더를 지우면 끝이에요. 장치는 Ulanzi Studio로 바로 다시 쓸 수 있어요.

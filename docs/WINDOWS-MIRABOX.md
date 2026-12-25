@@ -38,8 +38,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows-
 위 영역에는 **시각·날짜·요일을 세 줄로 항상 함께** 표시합니다.
 가운데 영역에는 `작업 1`, `확인 0`, `완료 16`, `대기 0`처럼
 상태 이름과 숫자를 **한 항목씩 네 줄로 크게 가운데 정렬**해 표시합니다.
-아래 영역은 위아래로 나눠 Claude·Codex의 **5시간·주간 남은 한도**를 함께 표시합니다.
-각 제공자의 이름·두 한도를 한 묶음으로 배치합니다.
+아래 영역에는 Codex의 **5시간·주간 남은 한도**를 함께 표시합니다.
+이름과 두 한도를 한 묶음으로 배치합니다.
 실물 테두리에 가려지지 않도록 각 영역의 **상하좌우 16px**를 비우고,
 글자·숫자·게이지를 중앙 **64×64 안전 영역**에 축소 배치합니다.
 상태 이름·숫자·배경색·게이지를 함께 사용하며, 한도가 없는 경우 `—`로 구분합니다.
@@ -67,13 +67,10 @@ Windows의 맑은 고딕·Segoe 글꼴, 로컬 CPU/메모리/디스크 상태,
 - 지원 USB ID와 키 배치는 HSV293S용입니다. 다른 Mirabox 모델에 그대로 적용하지 마세요.
 - Herdr, Mole 정리 기능과 macOS 터미널 창 이동, 배경음은 Windows에서 지원하지 않습니다.
   원격 Mac 설정과 소리 설정은 기본 예제에서 비활성화했습니다.
-- 에이전트 상태는 훅 기록을 사용합니다. `.\.venv\Scripts\python.exe -X utf8 scripts/install-hooks.py --codex --statusline`로
-  Claude Code 훅, Codex 완료 알림, Claude 한도 수집을 연결합니다. 기존 연동은 보존하고 설정 백업을 남깁니다.
+- 에이전트 상태는 훅 기록을 사용합니다. `.\.venv\Scripts\python.exe -X utf8 scripts/install-hooks.py --codex`로
+  Claude Code 훅, Codex 완료 알림을 연결합니다. 기존 연동은 보존하고 설정 백업을 남깁니다.
   훅을 설치하기 전 실행 중이던 세션에는 기록이 없을 수 있습니다.
-- Claude 구독 한도는 [공식 status line 데이터](https://code.claude.com/docs/en/statusline#rate-limit-usage)의
-  `rate_limits`를 Python 수집기가 저장합니다. 기존 status line 설정을 보존하며,
-  초기 화면처럼 한도 데이터가 없는 입력은 기존 값을 지우지 않습니다. 최신 값은 Claude Code의
-  작업 응답이나 `/usage` 조회 뒤 전달되며, Claude를 실행하지 않는 동안은 마지막 수집 값입니다.
+- Claude 사용량·한도 조회는 지원하지 않습니다.
 - 짧은 작업이 끝나 프로세스가 종료돼도 완료·오류 알림은 최대 하루 유지합니다.
   기기에서 해당 작업을 누르면 기존 확인 처리로 깜빡임이 꺼집니다.
 - Claude 알림은 **Claude Code 훅**에서 수집합니다. Claude 데스크톱의 일반 Chat이나
@@ -90,7 +87,7 @@ Windows의 맑은 고딕·Segoe 글꼴, 로컬 CPU/메모리/디스크 상태,
 Mac에서 원격 로그인(SSH)을 켜고 이 PC의 공개키를 Mac 계정의 `~/.ssh/authorized_keys`에 등록합니다.
 개인키는 Windows PC에만 두고 비밀번호·개인키를 저장소에 넣지 마세요.
 Windows의 `~/.ssh/config`에 해당 Mac 별칭을 등록하고 `ssh 별칭 hostname`으로 인증을 확인한 뒤,
-Mac에서도 `python3 scripts/install-hooks.py --codex --statusline`을 실행합니다. 설치기에는 Python 3.11 이상이 필요합니다.
+Mac에서도 `python3 scripts/install-hooks.py --codex`을 실행합니다. 설치기에는 Python 3.11 이상이 필요합니다.
 Mac 훅 명령의 Python 경로는 SSH의 제한된 PATH에서도 찾을 수 있게 절대 경로를 사용하세요.
 
 개인 `config.json`의 `hooks.hosts`에 `null`(이 PC)과 SSH 별칭을 함께 넣으면

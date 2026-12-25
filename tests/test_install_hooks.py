@@ -47,7 +47,7 @@ class InstallHooksTest(unittest.TestCase):
         else:  # macOS · Linux: 원래와 같은 한 줄 명령
             self.assertTrue(h["command"].startswith("python3 "))
             self.assertNotIn("args", h)
-        self.assertNotIn("statusLine", self.data())  # 요청하지 않으면 statusline 은 건드리지 않는다
+        self.assertNotIn("statusLine", self.data())  # Claude 한도 수집은 지원하지 않는다
 
     def test_reinstall_keeps_other_hooks_and_no_duplicates(self):
         self.settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}]}}),
@@ -58,24 +58,10 @@ class InstallHooksTest(unittest.TestCase):
         self.assertEqual(len(stop), 2)
         self.assertEqual(stop[0]["hooks"][0]["command"], "mine")
 
-    def test_uninstall_leaves_statusline_unless_asked(self):
-        self.run_script("--statusline")
-        self.assertIn("statusLine", self.data())
+    def test_uninstall_removes_hooks(self):
+        self.run_script()
         self.run_script("--uninstall")
         self.assertEqual(self.ours(self.data()), [])
-        self.assertIn("statusLine", self.data())
-        self.run_script("--uninstall", "--statusline")
-        self.assertNotIn("statusLine", self.data())
-
-    def test_statusline_respects_existing_and_customized(self):
-        other = {"type": "command", "command": "my-statusline"}
-        self.settings.write_text(json.dumps({"statusLine": other}), encoding="utf-8")
-        self.run_script("--statusline-only")
-        self.assertEqual(self.data()["statusLine"], other)  # 다른 statusline 은 바꾸지 않는다
-        custom = {"type": "command", "command": '"/x/statusline-tee.sh" my-statusline'}  # 가이드대로 직접 이어 붙인 것
-        self.settings.write_text(json.dumps({"statusLine": custom}), encoding="utf-8")
-        self.run_script("--uninstall", "--statusline-only")
-        self.assertEqual(self.data()["statusLine"], custom)
 
     def test_codex_wrap_and_restore(self):
         self.run_script("--codex")

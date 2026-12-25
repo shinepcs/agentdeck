@@ -1,8 +1,6 @@
 """로컬 로그에서 LLM 사용량을 집계한다.
 
-- Claude Code: ~/.claude/projects/**/*.jsonl 의 assistant 메시지 usage
 - Codex:       ~/.codex/sessions/**/*.jsonl 의 token_count 이벤트 (rate_limits 포함)
-- Claude 한도: statusline 래퍼가 저장한 스냅샷(~/.cache/d200/claude_status.json)이 있으면 사용
 """
 
 from __future__ import annotations
@@ -10,18 +8,12 @@ from __future__ import annotations
 import glob
 import json
 import os
-import subprocess
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-import config
-
 HOME = os.path.expanduser("~")
-CLAUDE_GLOB = f"{HOME}/.claude/projects/**/*.jsonl"
 CODEX_GLOB = f"{HOME}/.codex/sessions/**/*.jsonl"
-CLAUDE_STATUS = f"{HOME}/.cache/d200/claude_status.json"
-BLOCK = timedelta(hours=5)
 LOOKBACK_DAYS = 8
 
 
@@ -33,21 +25,6 @@ def _ts(s: str) -> datetime:
 class Window:
     used_percent: float | None = None
     resets_at: datetime | None = None
-
-
-@dataclass
-class ClaudeUsage:
-    today_tokens: int = 0  # input + cache_creation + output (cache_read 제외)
-    today_output: int = 0
-    today_cache_read: int = 0
-    today_messages: int = 0
-    today_sessions: int = 0
-    week_tokens: int = 0
-    block_tokens: int = 0  # 현재 5시간 블록
-    block_end: datetime | None = None
-    by_model: dict[str, int] = field(default_factory=dict)
-    five_hour: Window = field(default_factory=Window)  # statusline 스냅샷 있을 때만
-    seven_day: Window = field(default_factory=Window)
 
 
 @dataclass
@@ -63,7 +40,6 @@ class CodexUsage:
 
 # 파일별 파싱 결과 캐시: path -> (mtime, size, records)
 _cache: dict[str, tuple[float, int, list]] = {}
-_remote_claude_cache: dict[str, tuple[float, dict | None]] = {}
 
 
 def _recent_files(pattern: str) -> list[str]:
@@ -79,35 +55,6 @@ def _parse_cached(path: str, parser) -> list:
     recs = parser(path)
     _cache[path] = (st.st_mtime, st.st_size, recs)
     return recs
-
-
-def _parse_claude_file(path: str) -> list[tuple]:
-    """(key, ts, model, input, cache_create, cache_read, output, session) 목록."""
-    out = []
-    with open(path, errors="ignore") as fp:
-        for line in fp:
-            if '"usage"' not in line:
-                continue
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
-            m = d.get("message")
-            if not isinstance(m, dict) or "usage" not in m or not d.get("timestamp"):
-                continue
-            u = m["usage"]
-            key = f"{m.get('id')}:{d.get('requestId')}"
-            out.append((
-                key,
-                _ts(d["timestamp"]),
-                m.get("model") or "?",
-                u.get("input_tokens", 0) or 0,
-                u.get("cache_creation_input_tokens", 0) or 0,
-                u.get("cache_read_input_tokens", 0) or 0,
-                u.get("output_tokens", 0) or 0,
-                d.get("sessionId"),
-            ))
-    return out
 
 
 def _window(raw: dict | None, pct_key: str, reset_key: str) -> Window:
@@ -129,96 +76,6 @@ def _window(raw: dict | None, pct_key: str, reset_key: str) -> Window:
         return Window(float(pct) if pct is not None else None, reset_dt)
     except (OverflowError, TypeError, ValueError):
         return Window()
-
-
-def pick_fresher_window(a: Window, b: Window, now: datetime) -> Window:
-    """Prefer active windows, then the latest known reset, then higher usage."""
-    active = [w for w in (a, b)
-              if w.used_percent is not None and (w.resets_at is None or w.resets_at > now)]
-    return max(active, key=lambda w: (w.resets_at is not None, w.resets_at or datetime.min.replace(tzinfo=timezone.utc), w.used_percent),
-               default=Window())
-
-
-def _read_claude_status(host: str | None) -> dict | None:
-    if host is not None:
-        cached = _remote_claude_cache.get(host)
-        if cached is not None and time.monotonic() - cached[0] < 25:
-            return cached[1]
-
-    try:
-        if host is None:
-            with open(CLAUDE_STATUS, encoding="utf-8") as fp:
-                snap = json.load(fp)
-        else:
-            result = subprocess.run(
-                ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host,
-                 "cat", "~/.cache/d200/claude_status.json"],
-                capture_output=True, text=True, timeout=10, check=True,
-            )
-            snap = json.loads(result.stdout)
-        snap = snap if isinstance(snap, dict) else None
-    except (OSError, ValueError, subprocess.SubprocessError):
-        snap = None
-
-    if host is not None:
-        _remote_claude_cache[host] = (time.monotonic(), snap)
-    return snap
-
-
-def claude_usage(now: datetime | None = None, hosts: list[str | None] | None = None) -> ClaudeUsage:
-    now = now or datetime.now(timezone.utc)
-    local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    week_start = now - timedelta(days=7)
-
-    seen: set[str] = set()
-    recs = []
-    for f in _recent_files(CLAUDE_GLOB):
-        for r in _parse_cached(f, _parse_claude_file):
-            if r[0] in seen:  # 스트리밍 중복 제거
-                continue
-            seen.add(r[0])
-            recs.append(r)
-    recs.sort(key=lambda r: r[1])
-
-    u = ClaudeUsage()
-    sessions: set[str] = set()
-    # 5시간 블록 (ccusage 방식): 이전 메시지와 5시간 이상 벌어지거나 블록이 끝나면 새 블록
-    block_start: datetime | None = None
-    block_tokens = 0
-    last_ts: datetime | None = None
-    for _, ts, model, inp, cc, cr, outp, sid in recs:
-        billable = inp + cc + outp
-        if ts >= week_start:
-            u.week_tokens += billable
-        if ts >= local_midnight:
-            u.today_tokens += billable
-            u.today_output += outp
-            u.today_cache_read += cr
-            u.today_messages += 1
-            u.by_model[model] = u.by_model.get(model, 0) + billable
-            if sid:
-                sessions.add(sid)
-        if block_start is None or ts - block_start >= BLOCK or (last_ts and ts - last_ts >= BLOCK):
-            block_start = ts.replace(minute=0, second=0, microsecond=0)
-            block_tokens = 0
-        block_tokens += billable
-        last_ts = ts
-    u.today_sessions = len(sessions)
-    if block_start and now - block_start < BLOCK:
-        u.block_tokens = block_tokens
-        u.block_end = block_start + BLOCK
-
-    # statusline 스냅샷의 공식 한도 사용률을 창별로 병합한다.
-    for host in config.CLAUDE_HOSTS if hosts is None else hosts:
-        snap = _read_claude_status(host)
-        rl = (snap or {}).get("rate_limits")
-        if not isinstance(rl, dict):
-            continue
-        five_hour = _window(rl.get("five_hour"), "used_percentage", "resets_at")
-        seven_day = _window(rl.get("seven_day"), "used_percentage", "resets_at")
-        u.five_hour = pick_fresher_window(u.five_hour, five_hour, now)
-        u.seven_day = pick_fresher_window(u.seven_day, seven_day, now)
-    return u
 
 
 def _parse_codex_file(path: str) -> list[tuple]:
@@ -338,7 +195,6 @@ def until(dt: datetime | None, now: datetime | None = None) -> str:
 
 if __name__ == "__main__":
     t = time.time()
-    cu, xu = claude_usage(), codex_usage()
+    xu = codex_usage()
     print(f"[{time.time() - t:.2f}s]")
-    print("Claude:", cu)
     print("Codex:", xu)

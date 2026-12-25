@@ -46,7 +46,7 @@ from remote_agy import agy_quota
 import remote_agy
 from remote_herdr import (TOWER_SPACE, StudioState, TowerMeta, Workspace, alert_keys, apply_ack, focus,
                           studio_state, tower_meta, tower_split, unzoom_pane, zoom_pane)
-from usage import claude_usage, codex_live, codex_usage
+from usage import codex_live, codex_usage
 
 REFRESH_SEC = 30
 BRIGHTNESS_STEPS = [20, 50, 80, 100]
@@ -91,23 +91,19 @@ def _agy_label(name: str) -> str:
 
 
 def collect_llms(pool: ThreadPoolExecutor) -> list[LLM]:
-    """Claude(statusline 스냅샷), Codex(실시간), agy(config 의 agy.host) 한도를 모은다."""
+    """Codex(실시간), agy(config 의 agy.host) 한도를 모은다."""
     f_codex = pool.submit(codex_live)
     f_agy = pool.submit(agy_quota)
-    cu = claude_usage()
     xu = f_codex.result() or codex_usage()
     ag = f_agy.result()
 
     def lim(used, reset, win):
         return Limit(None if used is None else 1 - used / 100, reset, win)
 
-    claude = LLM("CLAUDE", "#d97757",
-                 five=lim(cu.five_hour.used_percent, cu.five_hour.resets_at, W5),
-                 week=lim(cu.seven_day.used_percent, cu.seven_day.resets_at, WEEK))
     codex = LLM("CODEX", "#10a37f", week=lim(xu.primary.used_percent, xu.primary.resets_at, WEEK))
     if xu.secondary.used_percent is not None:
         codex.five = lim(xu.secondary.used_percent, xu.secondary.resets_at, W5)
-    out = [claude]
+    out = []
     if Path(f"{Path.home()}/.codex").exists():  # Codex 를 한 번도 안 쓴 맥이면 칸을 빼고 앞으로 당긴다
         out.append(codex)
     if not AGY_HOST:  # agy 주소를 설정하지 않았으면 표시 안 함

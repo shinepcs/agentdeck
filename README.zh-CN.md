@@ -30,7 +30,7 @@
 ## ✨ 适合谁
 
 - 同时跑好几个智能体，总在问 **"谁在等我审批？"** → 需要你决定的磁贴会 **闪黄色**，按一下就跳到对应窗口。
-- 在 Claude、Codex 和 agy 之间来回切换，想知道 **还剩多少额度** → 显示剩余额度、消耗 **速度**，以及当下最适合用的 LLM。
+- 在 Codex 和 agy 之间来回切换，想知道 **还剩多少额度** → 显示剩余额度、消耗 **速度**，以及当下最适合用的 LLM。
 - 手上有好几台 Mac → 每台 Mac 的 CPU、内存、磁盘和健康评分一目了然，一键即可清理。
 
 > 💡 **固件没有被修改。** 设备保留 Ulanzi 原厂固件；agentdeck 只是 **运行在你 Mac 上的一个程序**。退出它、打开 Ulanzi Studio，就能恢复原样。
@@ -55,7 +55,7 @@
 <td width="50%" valign="top">
 
 ### 1 · LLM 剩余额度
-Claude、Codex 和 agy 的 **5 小时与每周剩余额度**（可选：Google Flow · Higgsfield 积分）、使用 **速度**（过快 / 正常 / 有余量）、当下最佳 LLM、下次重置时间
+Codex 和 agy 的 **5 小时与每周剩余额度**（可选：Google Flow · Higgsfield 积分）、使用 **速度**（过快 / 正常 / 有余量）、当下最佳 LLM、下次重置时间
 
 <sub>→ [指南：LLM 额度](docs/GUIDE.en.md#41-remaining-llm-quota-pages-1-2)</sub>
 

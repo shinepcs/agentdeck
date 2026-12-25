@@ -63,13 +63,11 @@ class SideStripTests(unittest.TestCase):
         from mirabox_render import BG
 
         studio = StudioState(True, [Workspace('many', working=123, attention=99, done=1000, idle=8)])
-        llms = [LLM('CLAUDE', '#d97757', Limit(1, None, timedelta(hours=5)),
-                    Limit(0, None, timedelta(days=7))),
-                LLM('CODEX', '#10a37f', Limit(None, None, timedelta(hours=5)),
+        llms = [LLM('CODEX', '#10a37f', Limit(None, None, timedelta(hours=5)),
                     Limit(.99, None, timedelta(days=7)))]
         for lang in ('ko', 'en'):
             for state, models in ((studio, llms), (StudioState(False, []), []),
-                                  (studio, [LLM('CLAUDE', '#d97757', login=True)])):
+                                  (studio, [LLM('CODEX', '#10a37f', login=True)])):
                 image, _ = self.render(state, models, lang=lang)
                 for panel in range(3):
                     with self.subTest(lang=lang, panel=panel, online=state.online):
@@ -105,16 +103,10 @@ class SideStripTests(unittest.TestCase):
             self.assertGreaterEqual(top, 96)
             self.assertLessEqual(bottom, 192)
 
-    def test_zero_quota_is_distinct_from_unknown_and_values_are_remaining(self):
-        llms = [LLM('CLAUDE', '#d97757', Limit(0, None, timedelta(hours=5)),
-                    Limit(None, None, timedelta(days=7))),
-                LLM('CODEX', '#10a37f', Limit(.82, None, timedelta(hours=5)),
-                    Limit(.36, None, timedelta(days=7)))]
-        _, labels = self.render(llms=llms)
-        texts = [label[0] for label in labels]
-        for value in ('CLAUDE', 'CODEX', '0%', '—', '82%', '36%', '5H', '7D'):
-            self.assertIn(value, texts)
-        self.assertEqual(llms[1].five.remaining, .82)
+    def test_zero_quota_is_distinct_from_unknown(self):
+        _, labels = self.render(llms=[LLM('CODEX', '#10a37f', Limit(0, None, timedelta(hours=5)),
+                                          Limit(None, None, timedelta(days=7)))])
+        self.assertEqual([label[0] for label in labels[-5:]], ['CODEX', '5H', '0%', '7D', '—'])
 
     def test_offline_loading_and_login_are_explicit(self):
         _, labels = self.render(StudioState(False, []), now=self.now.replace(second=35))
@@ -123,31 +115,30 @@ class SideStripTests(unittest.TestCase):
             self.assertIn(value, texts)
         self.assertIn('조회 중', texts)
         self.assertIn('—', texts)
-        _, labels = self.render(llms=[LLM('CLAUDE', '#d97757', login=True)])
+        _, labels = self.render(llms=[LLM('CODEX', '#10a37f', login=True)])
         self.assertIn('로그인', [label[0] for label in labels])
 
     def test_text_bounds_and_contrast_hold_for_large_values_and_all_states(self):
         from mirabox_render import contrast
         studio = StudioState(True, [Workspace('many', working=123, attention=99, done=1000, idle=8)])
-        llms = [LLM('CLAUDE', '#d97757', Limit(1, None, timedelta(hours=5)),
-                    Limit(.15, None, timedelta(days=7))),
-                LLM('CODEX', '#10a37f', Limit(.4, None, timedelta(hours=5)),
-                    Limit(-.2, None, timedelta(days=7)))]
-        image, labels = self.render(studio, llms)
-        for text, _, (left, top, right, bottom), fg in labels:
-            with self.subTest(text=text):
-                self.assertGreaterEqual(left, 0)
-                self.assertGreaterEqual(top, 0)
-                self.assertLessEqual(right, 96)
-                self.assertLessEqual(bottom, 288)
-                middle = (top + bottom) // 2
-                background = self.source_image.getpixel((0, min(287, middle)))
-                self.assertGreaterEqual(contrast(fg, background), 7)
+        for five, week in ((1, .15), (.4, -.2)):
+            llms = [LLM('CODEX', '#10a37f', Limit(five, None, timedelta(hours=5)),
+                        Limit(week, None, timedelta(days=7)))]
+            image, labels = self.render(studio, llms)
+            for text, _, (left, top, right, bottom), fg in labels:
+                with self.subTest(text=text):
+                    self.assertGreaterEqual(left, 0)
+                    self.assertGreaterEqual(top, 0)
+                    self.assertLessEqual(right, 96)
+                    self.assertLessEqual(bottom, 288)
+                    middle = (top + bottom) // 2
+                    background = self.source_image.getpixel((0, min(287, middle)))
+                    self.assertGreaterEqual(contrast(fg, background), 7)
 
     def test_text_stays_within_one_physical_96_pixel_zone_in_both_languages(self):
         studio = StudioState(True, [Workspace('many', working=123, attention=99, done=1000, idle=88)])
         for lang in ('ko', 'en'):
-            for state, models in ((studio, [LLM('CLAUDE', '#d97757', login=True)]),
+            for state, models in ((studio, [LLM('CODEX', '#10a37f', login=True)]),
                                   (StudioState(False, []), [])):
                 _, labels = self.render(state, models, lang=lang)
                 for text, _, (left, top, right, bottom), _ in labels:
@@ -156,38 +147,31 @@ class SideStripTests(unittest.TestCase):
                         self.assertLessEqual(right, 96)
                         self.assertEqual(top // 96, (bottom - 1) // 96)
 
-    def test_each_provider_and_its_two_limits_stay_on_one_panel(self):
+    def test_only_codex_limits_are_shown_even_if_claude_is_passed(self):
         llms = [LLM('CLAUDE', '#d97757', Limit(.82, None, timedelta(hours=5)),
                     Limit(.36, None, timedelta(days=7))),
                 LLM('CODEX', '#10a37f', Limit(.12, None, timedelta(hours=5)),
                     Limit(1, None, timedelta(days=7)))]
         _, labels = self.render(llms=llms)
-        for offset, expected in ((192, ('CLAUDE', '5H', '82%', '7D', '36%')),
-                                 (240, ('CODEX', '5H', '12%', '7D', '100%'))):
-            texts = [value for value, _, (_, top, _, bottom), _ in labels
-                     if top >= offset and bottom <= offset + 48]
-            self.assertEqual(texts, list(expected))
+        texts = [value for value, _, (_, top, _, bottom), _ in labels if top >= 192 and bottom <= 288]
+        self.assertEqual(texts, ['CODEX', '5H', '12%', '7D', '100%'])
 
     def test_quota_text_is_larger_and_rows_do_not_overlap(self):
         limit = Limit(1, None, timedelta(hours=5))
-        _, labels = self.render(llms=[LLM('CLAUDE', '#d97757', limit, limit),
-                                     LLM('CODEX', '#10a37f', limit, limit)])
-        for offset in (192, 240):
-            entries = [entry for entry in labels
-                       if offset <= entry[2][1] and entry[2][3] <= offset + 48]
-            self.assertEqual(len(entries), 5)
-            self.assertGreaterEqual(entries[0][1], 20)
-            for index in (1, 3):
-                label, value = entries[index:index + 2]
-                self.assertGreaterEqual(label[1], 20)
-                self.assertGreaterEqual(value[1], 22)
-                self.assertGreaterEqual(value[2][0] - label[2][2], 6)
-            self.assertLess(entries[0][2][3], min(e[2][1] for e in entries[1:3]))
-            self.assertLess(max(e[2][3] for e in entries[1:3]),
-                            min(e[2][1] for e in entries[3:5]))
+        _, labels = self.render(llms=[LLM('CODEX', '#10a37f', limit, limit)])
+        entries = [entry for entry in labels if entry[2][1] >= 192]
+        self.assertEqual(len(entries), 5)
+        self.assertGreaterEqual(entries[0][1], 20)
+        for index in (1, 3):
+            label, value = entries[index:index + 2]
+            self.assertGreaterEqual(label[1], 20)
+            self.assertGreaterEqual(value[1], 22)
+            self.assertGreaterEqual(value[2][0] - label[2][2], 6)
+        self.assertLess(entries[0][2][3], min(e[2][1] for e in entries[1:3]))
+        self.assertLess(max(e[2][3] for e in entries[1:3]), min(e[2][1] for e in entries[3:5]))
 
     def test_nonfinite_quota_is_unknown_instead_of_full(self):
-        llms = [LLM('CLAUDE', '#d97757', Limit(float('nan'), None, timedelta(hours=5)),
+        llms = [LLM('CODEX', '#10a37f', Limit(float('nan'), None, timedelta(hours=5)),
                     Limit(float('inf'), None, timedelta(days=7)))]
         _, labels = self.render(llms=llms)
         texts = [label[0] for label in labels]

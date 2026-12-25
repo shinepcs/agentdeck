@@ -30,7 +30,7 @@ A macOS dashboard that drives the Ulanzi D200 directly, without the vendor app
 ## ✨ Who it's for
 
 - You run several agents at once and keep asking **"who's waiting for my approval?"** → Tiles that need a decision **blink yellow**, and pressing one takes you to that window.
-- You switch between Claude, Codex and agy and want to know **how much quota is left** → Remaining quota, burn **pace**, and the best LLM to use right now.
+- You switch between Codex and agy and want to know **how much quota is left** → Remaining quota, burn **pace**, and the best LLM to use right now.
 - You juggle several Macs → CPU, memory, disk and a health score per Mac, with cleanup one button away.
 
 > 💡 **The firmware is not modified.** The device keeps Ulanzi's stock firmware; agentdeck is **a program on your Mac**. Quit it and open Ulanzi Studio to go back to normal.
@@ -55,7 +55,7 @@ A macOS dashboard that drives the Ulanzi D200 directly, without the vendor app
 <td width="50%" valign="top">
 
 ### 1 · Remaining LLM quota
-**5-hour and weekly quota left** for Claude, Codex and agy (optional: Google Flow · Higgsfield credits), usage **pace** (too fast / on track / ahead), the best LLM right now, next reset
+**5-hour and weekly quota left** for Codex and agy (optional: Google Flow · Higgsfield credits), usage **pace** (too fast / on track / ahead), the best LLM right now, next reset
 
 <sub>→ [Guide: LLM quota](docs/GUIDE.en.md#41-remaining-llm-quota-pages-1-2)</sub>
 
